@@ -69,7 +69,7 @@ def start_heating_demo():
     with open(PROGRESSES_CSV_PATH, mode='w', newline='') as file:
         file.write("duration, kilojoules, rising_heat, temperature_lack, humidity_lack, kilojoules_total, efficiency\n")
 
-    total_runs = 21
+    total_runs = 20
     for i in range(total_runs):
         percent = round(i / total_runs * 90)  # simulation = 0-90%, model training = 90-100%
         socketio.emit('progress_update', {'percent': percent, 'progress': f'Simulating heating run {i + 1}/{total_runs}'})

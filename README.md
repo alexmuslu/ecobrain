@@ -8,7 +8,7 @@ This is the **v2-science-oriented** branch: a physics formula calculates the tem
 
 - Shows the indoor, target (18 °C) and outdoor temperature, with a scale that marks how far the room is from the target.
 - Outdoor weather for your location: the browser asks for your position once. If you say no, it uses the city in `WEATHER_CITY`.
-- One button runs the whole simulation: a new indoor reading, 21 heating runs and model training, in a few seconds.
+- One button runs the whole simulation: a new indoor reading, 20 heating runs and model training, in a few seconds.
 - Live progress bar with a real percentage, sent from the server while the simulation runs.
 - Result: the recommended heating energy in kJ, plus the model training log.
 - No AI API key or cost: only a free weather key is needed.
@@ -17,7 +17,7 @@ This is the **v2-science-oriented** branch: a physics formula calculates the tem
 
 1. The browser makes a representative indoor reading (temperature and humidity) and treats it as a real sensor value.
 2. The server fetches the current outdoor temperature and humidity from OpenWeatherMap.
-3. **21 heating runs.** Each run starts at the indoor reading and heats the home for one hour with 1,000 kJ. If the room is still below 18 °C, the energy doubles for the next hour, for up to 8 hours.
+3. **20 heating runs.** Each run starts at the indoor reading and heats the home for one hour with 1,000 kJ. If the room is still below 18 °C, the energy doubles for the next hour, for up to 8 hours.
 4. Each hour, `simulator.py` calculates the temperature change:
 
    ```
