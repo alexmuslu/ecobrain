@@ -276,7 +276,7 @@ function showResult(data) {
     $('resultUnit').classList.toggle('hidden', !hasEnergy);
     $('progressBar').style.width = '100%';
     $('progressinfo').textContent = 'Completed – 100%';
-    $('resultHours').textContent = data.models && data.models.regression ? `${data.models.regression} + ${data.models.classifier}` : '–';
+    $('resultHours').textContent = data.models ? [data.models.regression, data.models.classifier].filter(Boolean).join(' + ') || '–' : '–';
     $('resultTotal').textContent = hasEnergy ? Number(data.recommended_kw).toFixed(2) : '–';  // one hour at the recommended power
     showPhysics(data.physics, hasEnergy ? Number(data.recommended_kw).toFixed(2) : null);
 
