@@ -72,7 +72,7 @@ def calculate_optimum_energy(debug_mode=True):
     results_df = pd.DataFrame(results)
     if results_df.empty:
         log("Every row has the same efficiency label, so there is nothing to compare.")
-        return None, log_messages
+        return None, log_messages, None
     log(results_df.to_string())
 
     # Ortalama skoru hesapla ve en başarılı modeli bul
@@ -124,5 +124,5 @@ def calculate_optimum_energy(debug_mode=True):
         optimum_energy = None
         log("No high-efficient observations to calculate Optimum Energy.")
 
-    return (format(optimum_energy, '.2f') if optimum_energy is not None else None), log_messages
+    return (format(optimum_energy, '.2f') if optimum_energy is not None else None), log_messages, most_successful_model_name
 

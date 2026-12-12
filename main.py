@@ -134,7 +134,7 @@ def start_heating_demo():
     add_noise_to_csv(PROGRESSES_CSV_PATH)
 
     # Call the function from ecobrain.py
-    optimum_energy, log_messages = calculate_optimum_energy()
+    optimum_energy, log_messages, classifier_name = calculate_optimum_energy()
     physics = check_recommendation(
         optimum_energy,
         float(most_recent_indoor_info['temperature']),
@@ -150,6 +150,8 @@ def start_heating_demo():
         'hour_duration': hour_duration, 
         'recommended_kw': optimum_energy,
         'physics': physics,
+        'efficiency': 'High-Efficient' if optimum_energy is not None else None,  # average of the High-Efficient hours
+        'models': {'regression': None, 'classifier': classifier_name},
         'log_messages': log_messages
     })
 
