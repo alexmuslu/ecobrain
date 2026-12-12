@@ -9,6 +9,7 @@ from sklearn.preprocessing import LabelBinarizer
 from sklearn.tree import DecisionTreeClassifier
 
 CLASSIFIER_FEATURES = ['heater_kw', 'rising_heat', 'energy_kwh_total', 'temperature_lack', 'humidity_lack']
+RECENT_ROWS = 40
 
 
 def train_efficiency_classifier(df, log):
@@ -48,3 +49,23 @@ def train_efficiency_classifier(df, log):
     best.fit(X, y)  # retrain on every row
     log(f"The most successful classifier is: {best_name}")
     return best, best_name
+
+
+def average_of_high_efficient(df, log):
+    """v1 and v2 recommendation: the average heater power of the recent hours the best classifier
+    labels High-Efficient. Returns (power in kW or None, classifier name)."""
+    classifier, name = train_efficiency_classifier(df, log)
+    if classifier is None:
+        return None, None
+
+    recent = df.iloc[-RECENT_ROWS:][CLASSIFIER_FEATURES].copy()
+    recent['predicted_efficiency'] = classifier.predict(recent)
+    log("Predictions for the most recent hours:\n" + recent.to_string())
+
+    high = recent[recent['predicted_efficiency'] == "'High-Efficient'"]
+    if high.empty:
+        log("No High-Efficient hours among the most recent ones.")
+        return None, name
+    power = high['heater_kw'].mean()
+    log(f"Recommended heater power: {power:.2f} kW (average of {len(high)} High-Efficient hours)")
+    return round(float(power), 2), name

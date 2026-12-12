@@ -19,8 +19,78 @@ function showInterrupted() {
     $('progressinfo').textContent = 'Progress interrupted.';
 }
 
+// ---------------------------------------------------------------- version picker
+const VERSION_KEY = 'ecobrainVersion';
+let currentVersion = null;
+
+function versionOptions() {
+    return Array.from(document.querySelectorAll('.version-option'));
+}
+
+function selectVersion(version, { remember = true } = {}) {
+    const option = versionOptions().find((o) => o.dataset.version === version && !o.disabled);
+    if (!option) return;
+    currentVersion = version;
+    $('versionLabel').textContent = version;
+    versionOptions().forEach((o) => o.setAttribute('aria-checked', String(o === option)));
+    if (!simulationRunning) $('progressinfo').textContent = option.dataset.hint;
+    $('dataBoxes').classList.add('hidden');      // a result belongs to the version that made it
+    $('errorBox').classList.add('hidden');
+    $('progressBarWrap').classList.add('hidden');
+    if (remember) {
+        try { localStorage.setItem(VERSION_KEY, version); } catch (e) { /* storage unavailable */ }
+    }
+}
+
+function setMenuOpen(open) {
+    $('versionMenu').classList.toggle('hidden', !open);
+    $('versionButton').setAttribute('aria-expanded', String(open));
+    if (open) {
+        const checked = versionOptions().find((o) => o.getAttribute('aria-checked') === 'true');
+        (checked || versionOptions().find((o) => !o.disabled)).focus();
+    }
+}
+
+function setupVersionPicker() {
+    let saved = null;
+    try { saved = localStorage.getItem(VERSION_KEY); } catch (e) { /* storage unavailable */ }
+    const fallback = $('versionPicker').dataset.default;
+    selectVersion(saved || fallback, { remember: false });
+    if (!currentVersion) selectVersion(fallback, { remember: false });
+
+    $('versionButton').addEventListener('click', () => {
+        setMenuOpen($('versionMenu').classList.contains('hidden'));
+    });
+    versionOptions().forEach((option) => {
+        option.addEventListener('click', () => {
+            selectVersion(option.dataset.version);
+            setMenuOpen(false);
+            $('versionButton').focus();
+        });
+    });
+    $('versionMenu').addEventListener('keydown', (event) => {
+        const enabled = versionOptions().filter((o) => !o.disabled);
+        const index = enabled.indexOf(document.activeElement);
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            enabled[(index + step + enabled.length) % enabled.length].focus();
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !$('versionMenu').classList.contains('hidden')) {
+            setMenuOpen(false);
+            $('versionButton').focus();
+        }
+    });
+    document.addEventListener('click', (event) => {
+        if (!$('versionPicker').contains(event.target)) setMenuOpen(false);
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     $('addDataBtn').addEventListener('click', runSimulation);
+    setupVersionPicker();
 
     // Live progress over Socket.IO (skipped if the library failed to load)
     if (typeof io !== 'undefined') {
@@ -183,6 +253,8 @@ async function runSimulation() {
     const button = $('addDataBtn');
     simulationRunning = true;
     button.disabled = true;
+    $('versionButton').disabled = true;
+    setMenuOpen(false);
     button.textContent = 'Running simulation…';
     $('errorBox').classList.add('hidden');
     $('progressBar').style.width = '0%';
@@ -205,7 +277,7 @@ async function runSimulation() {
         const recent = await recentResponse.json();
         showReadings(recent.indoor_info, recent.outdoor_info);
 
-        const data = await postJson('/start-heating-demo');
+        const data = await postJson('/start-heating-demo', { version: currentVersion });
         if (data.status !== 'success') {
             throw new Error(data.message || 'The simulation did not finish.');
         }
@@ -222,6 +294,7 @@ async function runSimulation() {
     } finally {
         simulationRunning = false;
         button.disabled = false;
+        $('versionButton').disabled = false;
         button.textContent = 'Run heating simulation';
     }
 }

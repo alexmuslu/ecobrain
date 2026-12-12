@@ -15,7 +15,27 @@
 <main class="page">
 
     <header class="masthead">
-        <h1 class="brand">Ecobrain <span class="version" title="{{ {'v1': 'GPT-based simulation', 'v2': 'Physics-based simulation', 'v3': 'Regression and classification on physics data'}[app_version] }}">{{ app_version }}</span></h1>
+        <div class="brand-row">
+            <h1 class="brand">Ecobrain</h1>
+            <div class="version-picker" id="versionPicker" data-default="{{ default_version }}">
+                <button type="button" class="version" id="versionButton" aria-haspopup="menu" aria-expanded="false" aria-controls="versionMenu" aria-label="Choose a version">
+                    <span id="versionLabel">{{ default_version }}</span>
+                    <svg class="version-chevron" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="version-menu hidden" id="versionMenu" role="menu" aria-label="Versions">
+                    {% for key, v in versions.items() %}
+                    <button type="button" class="version-option" role="menuitemradio" aria-checked="false"
+                            data-version="{{ key }}" data-hint="{{ v.hint }}" {% if not v.available %}disabled{% endif %}>
+                        <span class="version-option-key">{{ key }}</span>
+                        <span class="version-option-text">
+                            <span class="version-option-name">{{ v.name }}</span>
+                            <span class="version-option-desc">{{ v.description if v.available else 'Needs an OpenAI API key in .env' }}</span>
+                        </span>
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
         <p class="tagline" id="tagline">Heating planner for a 50&nbsp;m² home</p>
     </header>
 
@@ -55,7 +75,7 @@
 
     <section class="run">
         <button id="addDataBtn" class="run-button" type="button">Run heating simulation</button>
-        <p class="run-hint" id="progressinfo">Uses your location for the outdoor weather, takes a new indoor reading, simulates 20 heating runs and works out the heater power that reaches 18 °C in one hour.</p>
+        <p class="run-hint" id="progressinfo">{{ versions[default_version].hint }}</p>
         <div class="progress hidden" id="progressBarWrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div class="progress-fill" id="progressBar"></div>
         </div>

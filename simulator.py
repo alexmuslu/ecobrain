@@ -1,14 +1,12 @@
 """Physics-based room heating model.
 
-Replaces the GPT estimate used in v1. Treats the home as a single thermal mass
-that gains heat from the heater and loses (or gains) heat through its envelope
-depending on the indoor/outdoor temperature difference.
+Treats the home as a single thermal mass that gains heat from the heater and loses
+(or gains) heat through its envelope, depending on the indoor/outdoor temperature difference.
 
-    delta_T = (E_heater - UA * (T_in - T_out) * 3.6) / C
+    dT/dt = (P_heater − UA × (T_in − T_out)) / C
 
-E_heater  energy delivered by the heater in one hour (kJ): heater power in kW × 3600
-UA        heat loss coefficient of the building envelope (W/K)
-3.6       converts W over one hour into kJ (3600 s / 1000)
+P_heater  heater power (kW)
+UA        heat loss coefficient of the building envelope (kW/K)
 C         effective heat capacity of the home (kJ/K): moist air plus the
           walls and furniture that warm up with it
 """
@@ -38,14 +36,18 @@ def heat_capacity(house_size_m2, indoor_temp, indoor_humidity):
     return air_mass * moist_air_cp * THERMAL_MASS_FACTOR
 
 
-def simulate_heating(heater_kw, house_size_m2, indoor_temp, outdoor_temp, indoor_humidity):
-    """Temperature change (°C) after running a `heater_kw` heater for one hour."""
-    heater_kj = heater_kw * 3600  # one hour at heater_kw
+def simulate_heating(heater_kw, house_size_m2, indoor_temp, outdoor_temp, indoor_humidity, steps=60):
+    """Temperature change (°C) after running a `heater_kw` heater for one hour.
+
+    The hour is split into `steps` equal parts, so the heat loss can follow the rising indoor
+    temperature. steps=1 is the single-step model of v2; steps=60 (one-minute steps) is v3's.
+    """
     capacity = heat_capacity(house_size_m2, indoor_temp, indoor_humidity)
     ua_kw = UA_PER_M2 * house_size_m2 / 1000
+    seconds = 3600 / steps
     temperature = indoor_temp
-    for _ in range(60):  # one-minute steps: heat loss follows the rising indoor temperature
+    for _ in range(steps):
         net_kw = heater_kw - ua_kw * (temperature - outdoor_temp)  # negative loss = heat flows in
-        temperature += net_kw * 60 / capacity
+        temperature += net_kw * seconds / capacity
     delta_t = temperature - indoor_temp
     return delta_t * random.uniform(1 - MEASUREMENT_NOISE, 1 + MEASUREMENT_NOISE)
