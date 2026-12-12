@@ -46,14 +46,27 @@ function showPlace(place) {
     $('tagline').textContent = `Heating planner for a 50 m² home in ${place}`;
 }
 
-// Ask the browser for the user's position; resolves null if denied or unavailable.
-function getLocation() {
+// Ask the browser for the user's position.
+// Resolves { coords, reason }: coords is null when the position is not available.
+async function getLocation() {
+    if (!('geolocation' in navigator)) return { coords: null, reason: 'not supported by this browser' };
+
+    let state = 'prompt';
+    try {
+        state = (await navigator.permissions.query({ name: 'geolocation' })).state;
+    } catch (e) { /* Permissions API unavailable: let the browser ask */ }
+    if (state === 'denied') return { coords: null, reason: 'blocked in browser settings' };
+    if (state === 'prompt') $('progressinfo').textContent = 'Waiting for your location permission – 0%';
+
     return new Promise((resolve) => {
-        if (!('geolocation' in navigator)) return resolve(null);
         navigator.geolocation.getCurrentPosition(
-            (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-            () => resolve(null),
-            { timeout: 10000, maximumAge: 10 * 60 * 1000 }
+            (pos) => resolve({ coords: { lat: pos.coords.latitude, lon: pos.coords.longitude }, reason: null }),
+            (err) => resolve({
+                coords: null,
+                reason: err.code === err.PERMISSION_DENIED ? 'not shared' : 'not available on this device',
+            }),
+            // No timeout: wait for the user's answer and for the device to find the position
+            { maximumAge: 10 * 60 * 1000 }
         );
     });
 }
@@ -148,11 +161,11 @@ async function runSimulation() {
     try {
         // 1. Save a new indoor reading (and fetch outdoor weather) first,
         // 2. show it, 3. only then start the demo so it uses the new data.
-        const coords = await getLocation();
+        const { coords, reason } = await getLocation();
         $('progressinfo').textContent = 'Taking a new indoor reading – 0%';
         const update = await postJson('/update-data', { ...randomIndoorReading(), ...(coords || {}) });
         if (update.location) {
-            const place = coords ? update.location : `${update.location} (location not shared)`;
+            const place = coords ? update.location : `${update.location} (your location was ${reason})`;
             showPlace(place);
             try { localStorage.setItem('ecobrainPlace', place); } catch (e) { /* storage unavailable */ }
         }
