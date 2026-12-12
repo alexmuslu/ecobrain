@@ -1,8 +1,11 @@
 # Ecobrain
 
-A smart home heating demo. It simulates how a home warms up with a physics model of heat gain and heat loss, then trains three classifiers on the results to recommend the most efficient heater power.
+A smart home heating demo. It simulates how a home warms up with a physics model, then uses two machine learning models: a **regression** model works out the heater power that brings the room to 18 °C in one hour, and a **classifier** says how efficient that power is.
 
-This is the **v2-science-oriented** branch: a physics formula calculates the temperature change. The [v1-gpt-oriented](https://github.com/alexmuslu/ecobrain/tree/v1-gpt-oriented) branch asks an OpenAI model instead.
+This is the **v3-regression** branch. The other branches:
+
+- [v1-gpt-oriented](https://github.com/alexmuslu/ecobrain/tree/v1-gpt-oriented): an OpenAI model estimates the temperature change.
+- [v2-science-oriented](https://github.com/alexmuslu/ecobrain/tree/v2-science-oriented): a physics formula estimates it, and the recommendation is the average power of the most efficient hours.
 
 ## Features
 
@@ -10,15 +13,15 @@ This is the **v2-science-oriented** branch: a physics formula calculates the tem
 - Outdoor weather for your location: the browser asks for your position, and the simulation runs only once it is shared.
 - One button runs the whole simulation: a new indoor reading, 20 heating runs and model training, in a few seconds.
 - Live progress bar with a real percentage, sent from the server while the simulation runs.
-- Result: the recommended heater power in kW, the energy used in kWh, plus the model training log.
+- Result: the recommended heater power in kW, how long it takes to reach 18 °C, its efficiency label, and an accuracy ring that compares it with a physics estimate.
 - No AI API key or cost: only a free weather key is needed.
 
-## How the simulation works
+## How it works
 
 1. The browser makes a representative indoor reading (temperature and humidity) and treats it as a real sensor value.
 2. The server fetches the current outdoor temperature and humidity from OpenWeatherMap.
-3. **20 heating runs.** Each run starts at the indoor reading and heats the home for one hour with a 0.25 kW heater. If the room is still below 18 °C, the heater power doubles for the next hour, up to 35 kW, for up to 8 hours.
-4. Each hour, `simulator.py` calculates the temperature change:
+3. **20 heating runs.** Each run starts at the indoor reading with its own heater power, spread from 0.25 kW to 16 kW across the runs, and heats the home for one hour. If the room is still below 18 °C, the heater power doubles for the next hour, up to 35 kW, for up to 8 hours.
+4. Each hour, `simulator.py` calculates the temperature change minute by minute with a heat-balance formula, so the heat loss follows the rising indoor temperature:
 
    ```
    ΔT = (E − UA × (T_in − T_out) × 3.6) / C
@@ -31,18 +34,20 @@ This is the **v2-science-oriented** branch: a physics formula calculates the tem
    | `3.6` | Turns watts over one hour into kJ | |
    | `C` | Energy needed to warm the home by 1 °C: moist air plus walls and furniture | about 1,500 kJ/K |
 
-   Humid air holds slightly more heat, so `C` grows with the indoor humidity. When it is warmer outside than inside, heat flows in and the room warms faster. Each result varies by up to ±10 %, like a real thermometer.
-5. Every hour is labelled by **energy spent per °C gained**, compared with `C`, the cost with no heat loss: up to 1.25× is `High-Efficient`, up to 1.75× is `Medium-Efficient`, above that or with no warming is `Low-Efficient`.
-6. Small measurement noise (±5 %) is added, then Logistic Regression, Decision Tree and Random Forest are trained on an 80/20 split.
-7. The model with the best average of accuracy, precision, recall, F1 and ROC AUC is retrained on all rows and labels the last 40.
-8. The recommended heater power is the average power of the rows it labels `High-Efficient`.
+   Each result varies by up to ±10 %, like a real thermometer, and ±5 % noise is added to the saved features.
+5. Every hour is labelled by **energy spent per °C gained**, compared with `C`: up to 1.25× is `High-Efficient`, up to 1.75× is `Medium-Efficient`, above that or with no warming is `Low-Efficient`.
+6. **Regression.** Linear Regression, Random Forest and Gradient Boosting learn the temperature gain of one hour from the heater power, the indoor temperature at the start of the hour and the humidity. They are scored with 5-fold cross-validation; the best R² wins, and when two are within 0.005 the simpler one does. The winner is retrained on every hour.
+7. **Recommendation.** The regression model is asked about every power from 0.05 kW to 35 kW in 0.05 kW steps, for the current indoor reading. The recommendation is the lowest power predicted to reach 18 °C in one hour. If none does, it is 35 kW.
+8. **Classification.** Logistic Regression, Decision Tree and Random Forest learn the efficiency labels. The one with the best average of accuracy, precision, recall, F1 and ROC AUC labels the recommended power.
 
 ## Physics check
 
-Next to the recommendation, the page shows a physics estimate: the heater power that warms this home to 18 °C in one hour. It comes from a heat-balance model (`physics_check.py`): the energy to warm the air, walls and furniture, plus the heat lost through the walls, or minus the heat gained when it is warmer outside.
+Next to the recommendation, the page shows a physics estimate: the heater power that warms this home to 18 °C in one hour, calculated directly from the heat-balance model in `physics_check.py`.
 
-- **Agreement** is `100 % − |recommended − physics| ÷ physics`, so 100 % means the two match.
-- The page also shows how long the recommended power takes to reach 18 °C, simulated minute by minute.
+- **Accuracy** is `100 % − |recommended − physics| ÷ physics`. The ring is green from 80 %, amber between 50 % and 80 %, and red at 50 % or below.
+- The time under the kW value shows how long the recommended power takes to reach 18 °C, simulated minute by minute.
+
+Both answer the same question, so a high accuracy shows that the regression model has learned the physics from the simulated data.
 
 ## Units
 
@@ -59,7 +64,10 @@ flowchart LR
     app -->|"outdoor weather"| owm["OpenWeatherMap"]
     app --> sim["simulator.py: heat balance"]
     app --> csv[("CSV files in static/")]
-    app --> ml["scikit-learn classifiers"]
+    csv --> reg["recommender.py: regression"]
+    csv --> clf["ecobrain.py: classifier"]
+    reg --> clf
+    app --> phys["physics_check.py: accuracy"]
 ```
 
 ## Technologies
@@ -69,43 +77,44 @@ flowchart LR
 | Runtime | Python 3.13, managed with `uv` |
 | Web framework | Flask, Flask-SocketIO for live progress |
 | Simulation | Lumped heat-balance model: envelope heat loss, moist-air heat capacity |
-| Weather | OpenWeatherMap Current Weather API, by coordinates or city |
-| Machine learning | scikit-learn: Logistic Regression, Decision Tree, Random Forest |
+| Weather | OpenWeatherMap Current Weather API, by coordinates |
+| Machine learning | scikit-learn regression (Linear, Random Forest, Gradient Boosting) and classification (Logistic Regression, Decision Tree, Random Forest) |
 | Data | pandas, NumPy, CSV files |
 | Frontend | HTML, CSS and JavaScript with no build step, browser Geolocation API |
 | Secrets | `.env` file loaded with python-dotenv, never committed |
 
 ## Design decisions
 
-- **Physics instead of AI:** every temperature change follows energy balance, so results are consistent, explainable and free.
-- **Indoor reading as the starting point:** the room's own temperature drives the heat loss, so a cold room and a nearly warm room behave differently.
-- **Realistic power:** runs start with a 0.25 kW heater and double it each hour, up to a 35 kW combi boiler, so the data covers both too little and too much heating.
-- **Efficiency relative to the home:** labels compare the energy per °C with the home's own heat capacity, so they work for any size and climate.
-- **Small, realistic noise:** ±10 % on each measurement and ±5 % on the features, instead of capping values.
-- **Three classifiers, best one wins:** the choice is made by the average of five metrics, not by accuracy alone.
-- **Safe limits:** at most 8 heating hours per run, so a run always ends.
+- **Two models, two questions:** regression answers "how much power?", classification answers "how efficient is it?". Neither has to stand in for the other.
+- **A recommendation with a clear meaning:** the lowest power that reaches 18 °C in one hour, so it can be checked against physics and acted on.
+- **Varied starting powers:** each run starts at a different power, so the models see many powers at today's reading and can interpolate instead of guess.
+- **Search instead of a formula:** the recommendation is found by asking the regression model about every power in small steps, so any model type works.
+- **Best model wins:** regression models are compared with 5-fold cross-validation and classifiers on a held-out 20 %; each winner is retrained on all data.
+- **Accuracy you can read:** the same question is answered by the physics model, and the gap is shown as a coloured ring.
+- **Physics instead of AI for the data:** every temperature change follows energy balance, so results are consistent, explainable and free.
 - **Real location only:** the simulation waits for the browser location and stops with a clear message if it is not shared, so the weather always matches where you are.
 
 ## Assumptions
 
 - `UA` and `C` are typical values for an insulated 50 m² apartment, not measured ones. Real homes can differ by 2–3 times.
 - The model does not include sunlight, ventilation, heat from people and appliances, or heater efficiency.
-- Calibrating `UA` and `C` with a few days of real thermostat readings would make the results match a specific home.
+- All 20 runs start from the same reading, so the models learn this home under today's weather, not every possible condition.
 
 ## Project layout
 
 ```
 main.py           Flask app: pages, weather lookup, heating runs, progress over Socket.IO
-simulator.py      Heat-balance model of the home
-ecobrain.py       Trains the three classifiers and picks the recommended heater power
-physics_check.py  Physics estimate and agreement shown next to the recommendation
-static/           main.js, main.css, dataindoor.csv, dataoutdoor.csv
+simulator.py      Heat-balance model used to simulate the heating runs
+recommender.py    Regression model and the recommended heater power
+ecobrain.py       Efficiency classifiers that label the recommendation
+physics_check.py  Physics estimate and accuracy shown next to the recommendation
+static/           main.js, main.css
 templates/        index.html
 .env.example      The settings the app needs
 pyproject.toml    Dependencies; uv.lock pins exact versions
 ```
 
-Each run also writes `static/progresses.csv` and `static/predictions.csv`. They are not committed.
+Each run also writes the readings and results to CSV files in `static/`. They are not committed.
 
 ## Run it
 

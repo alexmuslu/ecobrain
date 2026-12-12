@@ -15,7 +15,7 @@
 <main class="page">
 
     <header class="masthead">
-        <h1 class="brand">Ecobrain <span class="version" title="{{ 'Physics-based simulation' if app_version == 'v2' else 'GPT-based simulation' }}">{{ app_version }}</span></h1>
+        <h1 class="brand">Ecobrain <span class="version" title="{{ {'v1': 'GPT-based simulation', 'v2': 'Physics-based simulation', 'v3': 'Regression and classification on physics data'}[app_version] }}">{{ app_version }}</span></h1>
         <p class="tagline" id="tagline">Heating planner for a 50&nbsp;m² home</p>
     </header>
 
@@ -55,7 +55,7 @@
 
     <section class="run">
         <button id="addDataBtn" class="run-button" type="button">Run heating simulation</button>
-        <p class="run-hint" id="progressinfo">Uses your location for the outdoor weather, takes a new indoor reading, simulates 20 heating runs and finds the most efficient heater power.</p>
+        <p class="run-hint" id="progressinfo">Uses your location for the outdoor weather, takes a new indoor reading, simulates 20 heating runs and works out the heater power that reaches 18 °C in one hour.</p>
         <div class="progress hidden" id="progressBarWrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div class="progress-fill" id="progressBar"></div>
         </div>
@@ -65,7 +65,7 @@
         <div class="result-compare">
             <div>
                 <h2 class="result-title">Recommended heater power</h2>
-                <p class="result-value"><span id="resultEnergy">–</span><span class="unit-stack"><span class="unit" id="resultUnit">kW</span><span class="result-time hidden" id="resultTime"></span></span></p>
+                <p class="result-value"><span id="resultEnergy">–</span><span class="unit-stack"><span class="unit" id="resultUnit">kW</span><span class="result-time hidden" id="resultTime"></span><span class="efficiency-tag hidden" id="efficiencyTag"></span></span></p>
             </div>
             <div class="physics hidden" id="physicsBox">
                 <div class="accuracy hidden" id="accuracyBox">
@@ -79,8 +79,8 @@
         <p class="agreement hidden" id="agreement"></p>
         <p class="agreement-note hidden" id="agreementNote">Physics estimate: the heater power that warms this home to 18 °C in one hour, from a heat-balance model of the air, walls and furniture and the heat lost or gained through the walls. Accuracy shows how close the recommendation is to it.</p>
         <dl class="result-facts">
-            <div><dt>Heating time in the last run</dt><dd><span id="resultHours">–</span> h</dd></div>
-            <div><dt>Energy used in the last run</dt><dd><span id="resultTotal">–</span> kWh</dd></div>
+            <div><dt>Energy for that hour</dt><dd><span id="resultTotal">–</span> kWh</dd></div>
+            <div><dt>Models</dt><dd><span id="resultHours">–</span></dd></div>
         </dl>
         <details class="result-log">
             <summary>Model training log</summary>

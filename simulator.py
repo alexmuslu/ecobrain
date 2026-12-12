@@ -42,7 +42,10 @@ def simulate_heating(heater_kw, house_size_m2, indoor_temp, outdoor_temp, indoor
     """Temperature change (°C) after running a `heater_kw` heater for one hour."""
     heater_kj = heater_kw * 3600  # one hour at heater_kw
     capacity = heat_capacity(house_size_m2, indoor_temp, indoor_humidity)
-    ua = UA_PER_M2 * house_size_m2
-    envelope_loss = ua * (indoor_temp - outdoor_temp) * 3.6  # negative = heat flows in
-    delta_t = (heater_kj - envelope_loss) / capacity
+    ua_kw = UA_PER_M2 * house_size_m2 / 1000
+    temperature = indoor_temp
+    for _ in range(60):  # one-minute steps: heat loss follows the rising indoor temperature
+        net_kw = heater_kw - ua_kw * (temperature - outdoor_temp)  # negative loss = heat flows in
+        temperature += net_kw * 60 / capacity
+    delta_t = temperature - indoor_temp
     return delta_t * random.uniform(1 - MEASUREMENT_NOISE, 1 + MEASUREMENT_NOISE)

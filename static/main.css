@@ -261,6 +261,20 @@ body {
     white-space: nowrap;
 }
 
+/* efficiency label from the classifier, under the time */
+.efficiency-tag {
+    margin-top: 0.3rem;
+    font-family: var(--body);
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: #a86a0c;
+}
+
+.efficiency-tag--high { color: #3a9a5b; }
+.efficiency-tag--low { color: #d0493e; }
+
 /* accuracy ring, above the physics estimate */
 @property --p {
     syntax: '<number>';

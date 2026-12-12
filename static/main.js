@@ -271,14 +271,23 @@ function showPhysics(physics, recommendedKw) {
 
 function showResult(data) {
     const hasEnergy = data.recommended_kw !== null && data.recommended_kw !== undefined;
-    $('resultEnergy').textContent = hasEnergy ? data.recommended_kw : 'No efficient run found';
+    $('resultEnergy').textContent = hasEnergy ? Number(data.recommended_kw).toFixed(2) : 'No recommendation';
     $('resultEnergy').classList.toggle('result-empty', !hasEnergy);
     $('resultUnit').classList.toggle('hidden', !hasEnergy);
     $('progressBar').style.width = '100%';
     $('progressinfo').textContent = 'Completed – 100%';
-    $('resultHours').textContent = data.hour_duration ?? '–';
-    $('resultTotal').textContent = data.total_kwh ?? '–';
-    showPhysics(data.physics, hasEnergy ? data.recommended_kw : null);
+    $('resultHours').textContent = data.models && data.models.regression ? `${data.models.regression} + ${data.models.classifier}` : '–';
+    $('resultTotal').textContent = hasEnergy ? Number(data.recommended_kw).toFixed(2) : '–';  // one hour at the recommended power
+    showPhysics(data.physics, hasEnergy ? Number(data.recommended_kw).toFixed(2) : null);
+
+    // Efficiency of the recommended power, from the classifier
+    const tag = $('efficiencyTag');
+    tag.className = 'efficiency-tag hidden';
+    if (hasEnergy && data.efficiency && Number(data.recommended_kw) > 0) {
+        tag.textContent = data.efficiency;
+        tag.classList.add(`efficiency-tag--${data.efficiency.split('-')[0].toLowerCase()}`);
+        tag.classList.remove('hidden');
+    }
     $('resultLog').textContent = (data.log_messages || []).join('\n');
     $('dataBoxes').classList.remove('hidden');
     $('dataBoxes').scrollIntoView({ behavior: 'smooth', block: 'nearest' });

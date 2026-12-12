@@ -10,13 +10,18 @@ import pandas as pd
 import numpy as np
 from simulator import simulate_heating, heat_capacity
 from flask_socketio import SocketIO
-from ecobrain import calculate_optimum_energy  # Import the function
+from recommender import recommend
 from physics_check import check_recommendation
 
 load_dotenv()
 
 # v2 ships the physics simulator; v1 asks GPT
-APP_VERSION = 'v2' if Path(__file__).with_name('simulator.py').exists() else 'v1'
+if Path(__file__).with_name('recommender.py').exists():
+    APP_VERSION = 'v3'  # regression + classification
+elif Path(__file__).with_name('simulator.py').exists():
+    APP_VERSION = 'v2'  # physics simulator
+else:
+    APP_VERSION = 'v1'  # GPT
 
 app = Flask(__name__)
 socketio = SocketIO(app)
@@ -86,7 +91,7 @@ def start_heating_demo():
         humidity_lack = 70 - int(most_recent_indoor_info['humidity'])
         append_to_progress_csv(0, 0, 0, format(temperature_lack, '.2f'), humidity_lack, 0, "'Low-Efficient'")
 
-        x = FIRST_HOUR_KW  # heater power in kW; one hour at x kW uses x kWh
+        x = FIRST_HOUR_KW * 2 ** (6 * i / (total_runs - 1))  # this run's first-hour power: 0.25 kW to 16 kW
         total_kwh = 0
         hour_duration = 1
         efficiency = None
@@ -122,8 +127,13 @@ def start_heating_demo():
     # Gürültü ekleyerek veri setini güncelle
     add_noise_to_csv(PROGRESSES_CSV_PATH)
 
-    # Call the function from ecobrain.py
-    optimum_energy, log_messages = calculate_optimum_energy()
+    # Regression finds the power that reaches 18 °C in one hour; the classifier labels its efficiency
+    recommendation, log_messages = recommend(
+        float(most_recent_indoor_info['temperature']),
+        float(most_recent_indoor_info['humidity']),
+        MAX_HEATER_KW,
+    )
+    optimum_energy = recommendation['recommended_kw']
     physics = check_recommendation(
         optimum_energy,
         float(most_recent_indoor_info['temperature']),
@@ -139,6 +149,9 @@ def start_heating_demo():
         'hour_duration': hour_duration, 
         'recommended_kw': optimum_energy,
         'physics': physics,
+        'efficiency': recommendation['efficiency'],
+        'reaches_target_in_one_hour': recommendation['reaches_target_in_one_hour'],
+        'models': {'regression': recommendation['regression_model'], 'classifier': recommendation['classifier']},
         'log_messages': log_messages
     })
 
