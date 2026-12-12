@@ -7,7 +7,7 @@ This is the **v1-gpt-oriented** branch: an AI model estimates the temperature ch
 ## Features
 
 - Shows the indoor, target (18 °C) and outdoor temperature, with a scale that marks how far the room is from the target.
-- Outdoor weather for your location: the browser asks for your position once. If you say no, it uses the city in `WEATHER_CITY`.
+- Outdoor weather for your location: the browser asks for your position, and the simulation runs only once it is shared.
 - One button runs the whole simulation: a new indoor reading, 20 heating runs and model training, in about 10 seconds.
 - Live progress bar with a real percentage, sent from the server while the simulation runs.
 - Result: the recommended heating energy in kJ, plus the model training log.
@@ -57,7 +57,7 @@ flowchart LR
 - **Short thinking:** the answer is one number, so requests ask for the lowest reasoning effort the model supports.
 - **Three classifiers, best one wins:** the choice is made by the average of five metrics, not by accuracy alone.
 - **Secrets outside the code:** API keys and the model name live in `.env`, so the model can change without touching the code.
-- **Location with a fallback:** the browser location is used when allowed; otherwise a configured city, so the demo always runs.
+- **Real location only:** the simulation waits for the browser location and stops with a clear message if it is not shared, so the weather always matches where you are.
 - **Steps in order:** the new indoor reading is saved before the simulation starts, so the simulation always uses it.
 
 ## Known limitations
@@ -91,7 +91,7 @@ cp .env.example .env    # then add your keys
 uv run main.py
 ```
 
-Open http://127.0.0.1:5000 and press **Run heating simulation**.
+Open http://127.0.0.1:5000, press **Run heating simulation** and allow location access.
 
 ## Settings
 
@@ -101,4 +101,3 @@ Open http://127.0.0.1:5000 and press **Run heating simulation**.
 | `OPENAI_MODEL` | Which OpenAI model to use, for example `gpt-6-luna` |
 | `OPENAI_REASONING_EFFORT` | Optional. Reasoning effort to request; by default the lowest one the model accepts |
 | `OPENWEATHERMAP_API_KEY` | Fetches the outdoor weather |
-| `WEATHER_CITY` | City used when the browser location is not shared, for example `Auckland,NZ` |

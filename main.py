@@ -164,14 +164,13 @@ def read_most_recent_from_csv(file_path):
 @app.route('/update-data', methods=['POST'])
 def update_indoor_outdoor_data():
     indoor_data = request.json
-    # Browser location (if the user allowed it); otherwise fall back to WEATHER_CITY
+    # Outdoor weather for the browser's location; there is no default city
     lat = indoor_data.pop('lat', None)
     lon = indoor_data.pop('lon', None)
     params = {'appid': OPENWEATHERMAP_API_KEY, 'units': 'metric'}
-    if lat is not None and lon is not None:
-        params.update({'lat': lat, 'lon': lon})
-    else:
-        params['q'] = os.getenv('WEATHER_CITY', 'Auckland,NZ')
+    if lat is None or lon is None:
+        return jsonify({'status': 'error', 'message': 'Location required: allow location access in your browser and run the simulation again.'}), 400
+    params.update({'lat': lat, 'lon': lon})
     response = requests.get('https://api.openweathermap.org/data/2.5/weather', params=params, timeout=10)
     outdoor_data = response.json()
     if response.status_code != 200 or 'main' not in outdoor_data:
