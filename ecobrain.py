@@ -121,5 +121,5 @@ def calculate_optimum_energy(debug_mode=True):
         optimum_energy = None
         log("No high-efficient observations to calculate Optimum Energy.")
 
-    return (format(optimum_energy, '.2f') if optimum_energy is not None else None), log_messages
+    return (format(optimum_energy, '.2f') if optimum_energy is not None else None), log_messages, most_successful_model_name
 
