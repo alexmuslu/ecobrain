@@ -8,7 +8,7 @@ This is the **v1-gpt-oriented** branch: an AI model estimates the temperature ch
 
 - Shows the indoor, target (18 °C) and outdoor temperature, with a scale that marks how far the room is from the target.
 - Outdoor weather for your location: the browser asks for your position once. If you say no, it uses the city in `WEATHER_CITY`.
-- One button runs the whole simulation: a new indoor reading, 21 heating runs and model training.
+- One button runs the whole simulation: a new indoor reading, 20 heating runs and model training, in about 10 seconds.
 - Live progress bar with a real percentage, sent from the server while the simulation runs.
 - Result: the recommended heating energy in kJ, plus the model training log.
 - Clear messages when something fails, for example "Progress interrupted. Refresh the page and try again." if the server stops.
@@ -17,7 +17,7 @@ This is the **v1-gpt-oriented** branch: an AI model estimates the temperature ch
 
 1. The browser makes a representative indoor reading (temperature and humidity) and treats it as a real sensor value.
 2. The server fetches the current outdoor temperature and humidity from OpenWeatherMap.
-3. **21 heating runs.** Each run starts at 50 kJ and asks the model: "How many degrees does a 50 m² home warm up in one hour with this much energy, given the outdoor weather?" If the room is still below 18 °C, the energy doubles and the question is asked again.
+3. **20 heating runs, in parallel.** Each run starts at 50 kJ and asks the model: "How many degrees does a 50 m² home warm up in one hour with this much energy, given the outdoor weather?" If the room is still below 18 °C, the energy doubles and the question is asked again, for up to 12 hours. The runs are independent, so all 20 run at the same time.
 4. Every hour of every run is saved as a row with its energy, temperature gain, remaining gap, humidity gap and an efficiency label.
 5. Noise is added to the rows, then Logistic Regression, Decision Tree and Random Forest are trained on an 80/20 split.
 6. The model with the best average of accuracy, precision, recall, F1 and ROC AUC is retrained on all rows and labels the last 40.
@@ -52,7 +52,9 @@ flowchart LR
 
 - **AI as the sensor:** there is no real heater or thermometer, so the model's answer stands in for a measured temperature change.
 - **Doubling energy:** each run starts small and doubles every hour, so the data covers both too little and too much heating.
-- **21 runs:** the model's answers vary between calls, which gives the classifiers a varied dataset.
+- **20 runs:** the model's answers vary between calls, which gives the classifiers a varied dataset.
+- **Parallel runs:** each run asks the model hour by hour, but the runs do not depend on each other, so they wait for their answers at the same time. A demo takes seconds instead of minutes.
+- **Short thinking:** the answer is one number, so requests ask for the lowest reasoning effort the model supports.
 - **Three classifiers, best one wins:** the choice is made by the average of five metrics, not by accuracy alone.
 - **Secrets outside the code:** API keys and the model name live in `.env`, so the model can change without touching the code.
 - **Location with a fallback:** the browser location is used when allowed; otherwise a configured city, so the demo always runs.
@@ -62,7 +64,7 @@ flowchart LR
 
 - The model returns whole numbers only, so small temperature changes come back as 0.
 - The question does not include the indoor temperature, so the model cannot account for heat loss.
-- Every run makes several sequential API calls, so one demo takes a few minutes and costs a little.
+- Every demo makes about 100 API calls, so each one costs a little.
 - The noise step caps every feature at 5, which flattens the data.
 
 The v2 branch addresses all four.
@@ -98,5 +100,6 @@ Open http://127.0.0.1:5000 and press **Run heating simulation**.
 |---|---|
 | `OPENAI_API_KEY` | Calls the OpenAI model |
 | `OPENAI_MODEL` | Which OpenAI model to use, for example `gpt-6-luna` |
+| `OPENAI_REASONING_EFFORT` | Optional. Reasoning effort to request; by default the lowest one the model accepts |
 | `OPENWEATHERMAP_API_KEY` | Fetches the outdoor weather |
 | `WEATHER_CITY` | City used when the browser location is not shared, for example `Auckland,NZ` |

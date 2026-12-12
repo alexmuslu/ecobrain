@@ -1,5 +1,6 @@
 # main.py
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dotenv import load_dotenv
 from flask import Flask, render_template, request, jsonify
 import requests
@@ -75,49 +76,60 @@ def start_heating_demo():
     with open(PROGRESSES_CSV_PATH, mode='w', newline='') as file:
         file.write("duration, kilojoules, rising_heat, temperature_lack, humidity_lack, kilojoules_total, efficiency\n")
 
-    total_runs = 21
-    for i in range(total_runs):
-        percent = round(i / total_runs * 90)  # simulation = 0-90%, model training = 90-100%
-        socketio.emit('progress_update', {'percent': percent, 'progress': f'Simulating heating run {i + 1}/{total_runs}'})
-        socketio.sleep(0)
+    total_runs = 20
+    max_heating_hours = 12  # safety limit: stops a run if the model keeps answering 0
+    indoor_temperature = float(most_recent_indoor_info['temperature'])
+    indoor_humidity = int(most_recent_indoor_info['humidity'])
 
-        temperature_lack = 18.00 - float(most_recent_indoor_info['temperature'])
-        humidity_lack = 70 - int(most_recent_indoor_info['humidity'])
-        append_to_progress_csv(0, 0, 0, format(temperature_lack, '.2f'), humidity_lack, 0, "'Low-Efficient'")
-
+    def run_heating(_):
+        """One heating run: double the energy every hour until the room reaches 18 °C."""
+        temperature_lack = 18.00 - indoor_temperature
+        humidity_lack = 70 - indoor_humidity
+        rows = [(0, 0, 0, format(temperature_lack, '.2f'), humidity_lack, 0, "'Low-Efficient'")]
         x = 50
         total_joules = 0
         hour_duration = 1
-        efficiency = None
-        while temperature_lack > 0:
+        while temperature_lack > 0 and hour_duration <= max_heating_hours:
             ai_response = ask_ai(str(x), '50', most_recent_outdoor_info['temperature'], most_recent_outdoor_info['humidity'])
             try:
                 temperature_difference = float(ai_response)
-                temperature_lack -= temperature_difference
-                total_joules += x
-
-                if temperature_difference != 0:
-                    ratio = x / temperature_difference
-                else:
-                    ratio = x
-
-                if ratio <= 50:
-                    efficiency =  "'Low-Efficient'"
-                elif ratio <= 100:
-                    efficiency =  "'Medium-Efficient'"
-                else:
-                    efficiency = "'High-Efficient'"
-
-                append_to_progress_csv(hour_duration, x, format(temperature_difference, '.2f'), format(temperature_lack, '.2f'), humidity_lack, total_joules, efficiency)
-
-                if temperature_lack <= 0:
-                    break
-
-                x *= 2
-                hour_duration += 1
             except ValueError:
                 print(f"Invalid response from AI: {ai_response}")
                 break
+            temperature_lack -= temperature_difference
+            total_joules += x
+
+            ratio = x / temperature_difference if temperature_difference != 0 else x
+            if ratio <= 50:
+                efficiency = "'Low-Efficient'"
+            elif ratio <= 100:
+                efficiency = "'Medium-Efficient'"
+            else:
+                efficiency = "'High-Efficient'"
+
+            rows.append((hour_duration, x, format(temperature_difference, '.2f'), format(temperature_lack, '.2f'), humidity_lack, total_joules, efficiency))
+
+            if temperature_lack <= 0:
+                break
+            x *= 2
+            hour_duration += 1
+        return rows, total_joules, hour_duration
+
+    # All runs are independent, so their model calls can wait at the same time
+    socketio.emit('progress_update', {'percent': 0, 'progress': f'Running {total_runs} heating runs'})
+    socketio.sleep(0)
+    results = []
+    with ThreadPoolExecutor(max_workers=total_runs) as pool:
+        futures = [pool.submit(run_heating, i) for i in range(total_runs)]
+        for done, future in enumerate(as_completed(futures), start=1):
+            results.append(future.result())
+            socketio.emit('progress_update', {'percent': round(done / total_runs * 90), 'progress': f'Finished heating run {done}/{total_runs}'})
+            socketio.sleep(0)
+
+    for rows, _, _ in results:
+        for row in rows:
+            append_to_progress_csv(*row)
+    _, total_joules, hour_duration = results[-1]
 
     socketio.emit('progress_update', {'percent': 90, 'progress': 'Training ML models'})
     socketio.sleep(0)
