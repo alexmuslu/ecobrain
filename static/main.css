@@ -197,7 +197,7 @@ body {
     padding: 2rem;
     background: var(--paper);
     border-radius: 14px;
-    border-left: 6px solid var(--heat);
+    border: 1px solid var(--line);
 }
 
 .result-title {
