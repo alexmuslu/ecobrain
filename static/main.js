@@ -65,24 +65,41 @@ async function getLocation() {
     if (state === 'denied') return { coords: null, reason: 'blocked in browser settings' };
     if (state === 'prompt') $('progressinfo').textContent = 'Waiting for your location permission – 0%';
 
-    // The browser's location service sometimes fails on the first try, so retry "not found" a few times
-    const attempts = 3;
-    for (let attempt = 1; attempt <= attempts; attempt++) {
-        const result = await new Promise((resolve) => {
-            navigator.geolocation.getCurrentPosition(
-                (pos) => resolve({ coords: { lat: pos.coords.latitude, lon: pos.coords.longitude }, reason: null }),
-                (err) => {
-                    console.warn(`Location attempt ${attempt}/${attempts} failed: code ${err.code}, ${err.message}`);
-                    resolve({ coords: null, code: err.code, reason: err.code === err.PERMISSION_DENIED ? 'not shared' : 'not available on this device' });
-                },
-                // No timeout: wait for the user's answer and for the device to find the position
-                { maximumAge: 10 * 60 * 1000 }
-            );
-        });
-        if (result.coords || result.reason === 'not shared' || attempt === attempts) return result;
-        $('progressinfo').textContent = `Looking for your location, try ${attempt + 1} of ${attempts} – 0%`;
-        await new Promise((r) => setTimeout(r, 1500));
-    }
+    // Some browsers report an error first and the real position a moment later,
+    // so keep listening until a position arrives instead of stopping at the first error.
+    return new Promise((resolve) => {
+        let lastError = null;
+        let finished = false;
+        const finish = (result) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            navigator.geolocation.clearWatch(watchId);
+            resolve(result);
+        };
+
+        const watchId = navigator.geolocation.watchPosition(
+            (pos) => finish({ coords: { lat: pos.coords.latitude, lon: pos.coords.longitude }, reason: null }),
+            async (err) => {
+                lastError = err;
+                console.warn(`Location error (still waiting): code ${err.code}, ${err.message}`);
+                if (err.code === err.PERMISSION_DENIED) {
+                    // Stop only if the permission is really denied, not for a passing error
+                    try {
+                        const now = (await navigator.permissions.query({ name: 'geolocation' })).state;
+                        if (now === 'denied') finish({ coords: null, reason: 'not shared' });
+                    } catch (e) { finish({ coords: null, reason: 'not shared' }); }
+                }
+            },
+            { maximumAge: 10 * 60 * 1000 }
+        );
+
+        // Give up after a while; allow more time when the user still has to answer the permission prompt
+        const timer = setTimeout(() => finish({
+            coords: null,
+            reason: lastError && lastError.code === lastError.PERMISSION_DENIED ? 'not shared' : 'not available on this device',
+        }), state === 'prompt' ? 120000 : 20000);
+    });
 }
 
 function toPercent(temp) {
