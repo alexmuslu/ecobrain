@@ -233,7 +233,7 @@ function formatMinutes(minutes) {
     return rest ? `${hours}h${rest}m` : `${hours}h`;
 }
 
-// Physics check: time to 18 °C under the kW unit, the physics estimate and an accuracy ring
+// Physics check: time to 18 °C under the kW unit, the scientific estimate and an accuracy ring
 function showPhysics(physics, recommendedKw) {
     const box = $('physicsBox');
     const line = $('agreement');
@@ -249,14 +249,14 @@ function showPhysics(physics, recommendedKw) {
     $('physicsKw').textContent = physics.physics_kw.toFixed(2);
     box.classList.remove('hidden');
     note.classList.remove('hidden');
-    if (recommendedKw === null) return say('There is no recommendation to compare with the physics estimate.');
+    if (recommendedKw === null) return say('There is no recommendation to compare with the scientific estimate.');
 
     time.textContent = physics.minutes_to_target === null
         ? 'not enough to reach 18°C'
         : `${formatMinutes(physics.minutes_to_target)} to 18°C`;
     time.classList.remove('hidden');
 
-    if (physics.agreement_percent === null) return say('The home warms up on its own, so the physics estimate is 0 kW.');
+    if (physics.agreement_percent === null) return say('The home warms up on its own, so the scientific estimate is 0 kW.');
 
     const ring = $('accuracyRing');
     $('accuracyValue').textContent = `${physics.agreement_percent}%`;
