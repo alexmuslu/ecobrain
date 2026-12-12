@@ -17,7 +17,7 @@ This is the **v1-gpt-oriented** branch: an AI model estimates the temperature ch
 
 1. The browser makes a representative indoor reading (temperature and humidity) and treats it as a real sensor value.
 2. The server fetches the current outdoor temperature and humidity from OpenWeatherMap.
-3. **20 heating runs, in parallel.** Each run starts at 50 kJ and asks the model: "How many degrees does a 50 m² home warm up in one hour with this much energy, given the outdoor weather?" If the room is still below 18 °C, the energy doubles and the question is asked again, for up to 12 hours. The runs are independent, so all 20 run at the same time.
+3. **20 heating runs, in parallel.** Each run starts at 50 kJ and asks the model how many degrees a 50 m² home warms up in one hour with that energy and the outdoor weather. The model replies with one number, decimals allowed, and 0 when the energy is too small. If the room is still below 18 °C, the energy doubles and the question is asked again, for up to 12 hours. The runs are independent, so all 20 run at the same time.
 4. Every hour of every run is saved as a row with its energy, temperature gain, remaining gap, humidity gap and an efficiency label.
 5. Noise is added to the rows, then Logistic Regression, Decision Tree and Random Forest are trained on an 80/20 split.
 6. The model with the best average of accuracy, precision, recall, F1 and ROC AUC is retrained on all rows and labels the last 40.
@@ -62,12 +62,11 @@ flowchart LR
 
 ## Known limitations
 
-- The model returns whole numbers only, so small temperature changes come back as 0.
 - The question does not include the indoor temperature, so the model cannot account for heat loss.
 - Every demo makes about 100 API calls, so each one costs a little.
 - The noise step caps every feature at 5, which flattens the data.
 
-The v2 branch addresses all four.
+The v2 branch addresses all three.
 
 ## Project layout
 

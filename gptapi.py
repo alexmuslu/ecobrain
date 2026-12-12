@@ -1,4 +1,5 @@
 import os
+import re
 
 from dotenv import load_dotenv
 from openai import BadRequestError, OpenAI
@@ -29,13 +30,31 @@ def _create(messages):
     return client.chat.completions.create(model=MODEL, messages=messages)
 
 
+SYSTEM_PROMPT = (
+    "You estimate how much a home's indoor temperature changes when it is heated. "
+    "When details are missing, assume a typical insulated apartment. "
+    "Reply with one number only: the indoor temperature change in °C after one hour, for example 0.4 or 2. "
+    "Use 0 if the energy is too small to change the temperature. Never reply with words."
+)
+
+
 def ask_ai(kilojoule, house_size, out_temperature, out_humidity):
-    question = "If we want to heat a house with an interior width of " + house_size + " square meters with " + kilojoule + " kilojoules for one hour while outdoor is " + out_temperature + " degree celcius and outdoor humidity is " + out_humidity + " percent, what is the estimated temperature change after one hour? give me only one word answer: the integer of result. You must respond me with an integer, you shouldnt do anything else."
+    question = (
+        f"Home size: {house_size} m². "
+        f"Heating energy: {kilojoule} kJ over one hour. "
+        f"Outdoor temperature: {out_temperature} °C. "
+        f"Outdoor humidity: {out_humidity} %. "
+        "Indoor temperature change after one hour, in °C?"
+    )
 
     conversation_history = [
-        {"role": "system", "content": "Sen yardımsever bir yapay zeka asistanısın."},
+        {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": question},
     ]
 
     response = _create(conversation_history)
-    return response.choices[0].message.content
+    answer = (response.choices[0].message.content or "").strip()
+
+    # Keep only the number, in case the model adds a unit or a word ("about 0.3 °C")
+    match = re.search(r"-?\d+(?:[.,]\d+)?", answer)
+    return match.group(0).replace(",", ".") if match else answer
