@@ -70,6 +70,9 @@ def calculate_optimum_energy(debug_mode=True):
             log(f"Not enough classes to train {model_name}")
 
     results_df = pd.DataFrame(results)
+    if results_df.empty:
+        log("Every row has the same efficiency label, so there is nothing to compare.")
+        return None, log_messages
     log(results_df.to_string())
 
     # Ortalama skoru hesapla ve en başarılı modeli bul

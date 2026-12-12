@@ -41,28 +41,13 @@ def append_to_csv(file_path, data_dict):
         writer.writerow(data_dict)
 
 def add_noise_to_csv(csv_path):
-    # Veri setini oku
+    """Add small (±5 %) measurement noise to the numeric feature columns."""
     data = pd.read_csv(csv_path, skipinitialspace=True)
-
-    # "efficiency" sütununu ayır
-    efficiency_column = data['efficiency']
-    X = data.drop('efficiency', axis=1)
-
-    # Her bir sütun için rastgele seçilen %20'lik bir kısma 1 ile 6 arasında rastgele sayılar ekle
-    for column in X.columns:
-        noise_indices = np.random.choice(X.index, size=int(0.6 * len(X)), replace=False)
-        noise_values = np.random.randint(1, 6, size=len(noise_indices))
-        X.loc[noise_indices, column] += noise_values
-
-    # Elde edilen veri setinde 5'ten büyük değerleri 5 ile değiştir
-    X = X.map(lambda x: min(x, 5))
-
-    # "efficiency" sütununu normalleştirilmiş veri setine geri ekle
-    noisy_data = pd.concat([X, efficiency_column], axis=1)
-
-    # Gürültülü veri setini CSV dosyasına kaydet
-    noisy_data.to_csv(csv_path, index=False)
-
+    data.columns = data.columns.str.strip()
+    rng = np.random.default_rng()
+    for column in ['kilojoules', 'rising_heat', 'temperature_lack', 'humidity_lack', 'kilojoules_total']:
+        data[column] = (data[column] * rng.normal(1.0, 0.05, len(data))).round(2)
+    data.to_csv(csv_path, index=False)
     return True
 
 @app.route('/start-heating-demo', methods=['POST'])
@@ -99,13 +84,7 @@ def start_heating_demo():
             temperature_lack -= temperature_difference
             total_joules += x
 
-            ratio = x / temperature_difference if temperature_difference != 0 else x
-            if ratio <= 50:
-                efficiency = "'Low-Efficient'"
-            elif ratio <= 100:
-                efficiency = "'Medium-Efficient'"
-            else:
-                efficiency = "'High-Efficient'"
+            efficiency = None  # set after all runs finish
 
             rows.append((hour_duration, x, format(temperature_difference, '.2f'), format(temperature_lack, '.2f'), humidity_lack, total_joules, efficiency))
 
@@ -126,9 +105,24 @@ def start_heating_demo():
             socketio.emit('progress_update', {'percent': round(done / total_runs * 90), 'progress': f'Finished heating run {done}/{total_runs}'})
             socketio.sleep(0)
 
-    for rows, _, _ in results:
-        for row in rows:
-            append_to_progress_csv(*row)
+    # Label efficiency relative to this demo: fewer kJ per °C gained is better.
+    # The cheapest third of the heating hours is High, the middle third Medium, the rest Low.
+    all_rows = [row for rows, _, _ in results for row in rows]
+    def kj_per_degree(row):
+        hour, kilojoules, gained = row[0], row[1], float(row[2])
+        return kilojoules / gained if hour > 0 and gained > 0 else None
+    costs = sorted(c for c in map(kj_per_degree, all_rows) if c is not None)
+    high_limit = costs[len(costs) // 3] if costs else 0
+    medium_limit = costs[2 * len(costs) // 3] if costs else 0
+    for row in all_rows:
+        cost = kj_per_degree(row)
+        if cost is None or cost > medium_limit:
+            efficiency = "'Low-Efficient'"
+        elif cost > high_limit:
+            efficiency = "'Medium-Efficient'"
+        else:
+            efficiency = "'High-Efficient'"
+        append_to_progress_csv(*row[:6], efficiency)
     _, total_joules, hour_duration = results[-1]
 
     socketio.emit('progress_update', {'percent': 90, 'progress': 'Training ML models'})
