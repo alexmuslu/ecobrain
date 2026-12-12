@@ -39,7 +39,7 @@ This is the **v2-science-oriented** branch: a physics formula calculates the tem
 
 ## Physics check
 
-Next to the recommendation, the page shows a physics estimate: the heater power that warms this home to 18 °C in one hour. It comes from a heat-balance model (`physics_check.py`): the energy to warm the air, walls and furniture, plus the heat lost through the walls, or minus the heat gained when it is warmer outside.
+Next to the recommendation, the page shows a scientific estimate: the heater power that warms this home to 18 °C in one hour. It comes from a heat-balance model (`physics_check.py`): the energy to warm the air, walls and furniture, plus the heat lost through the walls, or minus the heat gained when it is warmer outside.
 
 - **Agreement** is `100 % − |recommended − physics| ÷ physics`, so 100 % means the two match.
 - The page also shows how long the recommended power takes to reach 18 °C, simulated minute by minute.
@@ -98,7 +98,7 @@ flowchart LR
 main.py           Flask app: pages, weather lookup, heating runs, progress over Socket.IO
 simulator.py      Heat-balance model of the home
 ecobrain.py       Trains the three classifiers and picks the recommended heater power
-physics_check.py  Physics estimate and agreement shown next to the recommendation
+physics_check.py  Scientific estimate and agreement shown next to the recommendation
 static/           main.js, main.css, dataindoor.csv, dataoutdoor.csv
 templates/        index.html
 .env.example      The settings the app needs
