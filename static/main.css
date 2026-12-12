@@ -238,19 +238,108 @@ body {
 .result-facts dt { font-size: 0.85rem; color: var(--muted); }
 .result-facts dd { margin: 0; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.result-compare {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5rem;
-    align-items: end;
+/* time to 18 °C, under the kW unit */
+.unit-stack {
+    display: inline-flex;
+    flex-direction: column;
+    vertical-align: top;
+    margin-left: 0.08em;
 }
 
-.result-value--physics { color: var(--cold); }
+.unit-stack .unit {
+    margin: 0.1em 0 0;
+    line-height: 1;
+}
+
+.result-time {
+    margin-top: 0.55rem;
+    font-family: var(--body);
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+/* accuracy ring, above the physics estimate */
+@property --p {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+}
+
+.accuracy {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.6rem;
+}
+
+.accuracy-ring {
+    --p: 0;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: conic-gradient(var(--heat) calc(var(--p) * 1%), var(--line) 0);
+    transition: --p 0.9s ease-out;
+}
+
+.accuracy-ring::before {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    background: var(--paper);
+}
+
+.accuracy-ring span {
+    position: relative;
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.accuracy-label {
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+/* physics estimate: secondary */
+.result-compare {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0 2.5rem;
+}
+
+.physics {
+    padding-top: 0.2rem;
+    margin-bottom: 1.25rem;
+}
+
+.physics .result-title {
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.result-value.result-value--physics {
+    margin: 0.1rem 0 0;
+    font-size: 1.6rem;
+    color: var(--muted);
+}
+
+.result-value--physics .unit {
+    font-size: 0.65em;
+    vertical-align: 0.3em;
+}
 
 .agreement {
-    margin: 0 0 0.35rem;
-    font-size: 1.1rem;
-    font-weight: 600;
+    margin: 0 0 0.25rem;
+    font-size: 0.95rem;
 }
 
 .agreement-note {
@@ -261,7 +350,7 @@ body {
 }
 
 @media (max-width: 640px) {
-    .result-compare { grid-template-columns: 1fr; gap: 0.5rem; }
+    .physics { padding: 0; }
 }
 
 .result-empty { font-size: 0.5em; }
