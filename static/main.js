@@ -260,6 +260,8 @@ function showPhysics(physics, recommendedKw) {
 
     const ring = $('accuracyRing');
     $('accuracyValue').textContent = `${physics.agreement_percent}%`;
+    ring.classList.toggle('accuracy-ring--good', physics.agreement_percent >= 80);
+    ring.classList.toggle('accuracy-ring--poor', physics.agreement_percent <= 50);
     ring.setAttribute('aria-label', `Accuracy ${physics.agreement_percent} percent`);
     accuracy.classList.remove('hidden');
     ring.style.setProperty('--p', 0);

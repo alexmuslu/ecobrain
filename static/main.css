@@ -283,9 +283,12 @@ body {
     width: 34px;
     height: 34px;
     border-radius: 50%;
-    background: conic-gradient(var(--heat) calc(var(--p) * 1%), var(--line) 0);
+    background: conic-gradient(var(--ring-color, var(--heat)) calc(var(--p) * 1%), var(--line) 0);
     transition: --p 0.9s ease-out;
 }
+
+.accuracy-ring--good { --ring-color: #3a9a5b; }  /* 80 % and above */
+.accuracy-ring--poor { --ring-color: #d0493e; }  /* 50 % and below */
 
 .accuracy-ring::before {
     content: "";
