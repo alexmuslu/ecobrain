@@ -11,6 +11,7 @@ import numpy as np
 from simulator import simulate_heating, heat_capacity
 from flask_socketio import SocketIO
 from ecobrain import calculate_optimum_energy  # Import the function
+from physics_check import check_recommendation
 
 load_dotenv()
 
@@ -123,6 +124,12 @@ def start_heating_demo():
 
     # Call the function from ecobrain.py
     optimum_energy, log_messages = calculate_optimum_energy()
+    physics = check_recommendation(
+        optimum_energy,
+        float(most_recent_indoor_info['temperature']),
+        float(most_recent_outdoor_info['temperature']),
+        float(most_recent_indoor_info['humidity']),
+    )
     socketio.emit('progress_update', {'percent': 100, 'progress': 'Completed'})
 
     return jsonify({
@@ -131,6 +138,7 @@ def start_heating_demo():
         'total_kwh': round(total_kwh, 2),
         'hour_duration': hour_duration, 
         'recommended_kw': optimum_energy,
+        'physics': physics,
         'log_messages': log_messages
     })
 

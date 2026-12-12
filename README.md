@@ -37,6 +37,13 @@ This is the **v2-science-oriented** branch: a physics formula calculates the tem
 7. The model with the best average of accuracy, precision, recall, F1 and ROC AUC is retrained on all rows and labels the last 40.
 8. The recommended heater power is the average power of the rows it labels `High-Efficient`.
 
+## Physics check
+
+Next to the recommendation, the page shows a physics estimate: the heater power that warms this home to 18 °C in one hour. It comes from a heat-balance model (`physics_check.py`): the energy to warm the air, walls and furniture, plus the heat lost through the walls, or minus the heat gained when it is warmer outside.
+
+- **Agreement** is `100 % − |recommended − physics| ÷ physics`, so 100 % means the two match.
+- The page also shows how long the recommended power takes to reach 18 °C, simulated minute by minute.
+
 ## Units
 
 - **kW (power):** the heater setting for each hour, and the recommended heater power. This is what you set on a heater.
@@ -91,6 +98,7 @@ flowchart LR
 main.py           Flask app: pages, weather lookup, heating runs, progress over Socket.IO
 simulator.py      Heat-balance model of the home
 ecobrain.py       Trains the three classifiers and picks the recommended heater power
+physics_check.py  Physics estimate and agreement shown next to the recommendation
 static/           main.js, main.css, dataindoor.csv, dataoutdoor.csv
 templates/        index.html
 .env.example      The settings the app needs
