@@ -25,11 +25,12 @@ OPENWEATHERMAP_API_KEY = os.getenv('OPENWEATHERMAP_API_KEY')
 INDOOR_CSV_PATH = 'static/dataindoor.csv'
 OUTDOOR_CSV_PATH = 'static/dataoutdoor.csv'
 PROGRESSES_CSV_PATH = 'static/progresses.csv'
+MAX_HEATER_KW = 35  # most the heater can give (a large combi boiler at full power)
 
-def append_to_progress_csv(hour_duration, kilojoules, rising_heat, temperature_lack, humidity_lack, total_kilojoules, efficiency):
+def append_to_progress_csv(hour_duration, heater_kw, rising_heat, temperature_lack, humidity_lack, energy_kwh_total, efficiency):
     with open(PROGRESSES_CSV_PATH, mode='a', newline='') as file:
         writer = csv.writer(file)
-        writer.writerow([hour_duration, kilojoules, rising_heat, temperature_lack, humidity_lack, total_kilojoules, efficiency])
+        writer.writerow([hour_duration, heater_kw, rising_heat, temperature_lack, humidity_lack, energy_kwh_total, efficiency])
 
 def append_to_csv(file_path, data_dict):
     file_exists = Path(file_path).exists()
@@ -45,8 +46,8 @@ def add_noise_to_csv(csv_path):
     data = pd.read_csv(csv_path, skipinitialspace=True)
     data.columns = data.columns.str.strip()
     rng = np.random.default_rng()
-    for column in ['kilojoules', 'rising_heat', 'temperature_lack', 'humidity_lack', 'kilojoules_total']:
-        data[column] = (data[column] * rng.normal(1.0, 0.05, len(data))).round(2)
+    for column in ['heater_kw', 'rising_heat', 'temperature_lack', 'humidity_lack', 'energy_kwh_total']:
+        data[column] = (data[column] * rng.normal(1.0, 0.05, len(data))).round(3)
     data.to_csv(csv_path, index=False)
     return True
 
@@ -59,7 +60,7 @@ def start_heating_demo():
         return jsonify({'status': 'error', 'message': 'Missing recent weather information.'})
 
     with open(PROGRESSES_CSV_PATH, mode='w', newline='') as file:
-        file.write("duration, kilojoules, rising_heat, temperature_lack, humidity_lack, kilojoules_total, efficiency\n")
+        file.write("duration, heater_kw, rising_heat, temperature_lack, humidity_lack, energy_kwh_total, efficiency\n")
 
     total_runs = 20
     max_heating_hours = 12  # safety limit: stops a run if the model keeps answering 0
@@ -71,8 +72,8 @@ def start_heating_demo():
         temperature_lack = 18.00 - indoor_temperature
         humidity_lack = 70 - indoor_humidity
         rows = [(0, 0, 0, format(temperature_lack, '.2f'), humidity_lack, 0, "'Low-Efficient'")]
-        x = 50
-        total_joules = 0
+        x = 0.25  # heater power in kW for the first hour, doubled every hour; one hour at x kW uses x kWh
+        total_kwh = 0
         hour_duration = 1
         while temperature_lack > 0 and hour_duration <= max_heating_hours:
             ai_response = ask_ai(str(x), '50', most_recent_outdoor_info['temperature'], most_recent_outdoor_info['humidity'])
@@ -82,17 +83,17 @@ def start_heating_demo():
                 print(f"Invalid response from AI: {ai_response}")
                 break
             temperature_lack -= temperature_difference
-            total_joules += x
+            total_kwh += x
 
             efficiency = None  # set after all runs finish
 
-            rows.append((hour_duration, x, format(temperature_difference, '.2f'), format(temperature_lack, '.2f'), humidity_lack, total_joules, efficiency))
+            rows.append((hour_duration, x, format(temperature_difference, '.2f'), format(temperature_lack, '.2f'), humidity_lack, total_kwh, efficiency))
 
             if temperature_lack <= 0:
                 break
-            x *= 2
+            x = min(x * 2, MAX_HEATER_KW)  # double the power, up to the heater's maximum
             hour_duration += 1
-        return rows, total_joules, hour_duration
+        return rows, total_kwh, hour_duration
 
     # All runs are independent, so their model calls can wait at the same time
     socketio.emit('progress_update', {'percent': 0, 'progress': f'Running {total_runs} heating runs'})
@@ -105,17 +106,17 @@ def start_heating_demo():
             socketio.emit('progress_update', {'percent': round(done / total_runs * 90), 'progress': f'Finished heating run {done}/{total_runs}'})
             socketio.sleep(0)
 
-    # Label efficiency relative to this demo: fewer kJ per °C gained is better.
+    # Label efficiency relative to this demo: less energy per °C gained is better.
     # The cheapest third of the heating hours is High, the middle third Medium, the rest Low.
     all_rows = [row for rows, _, _ in results for row in rows]
-    def kj_per_degree(row):
-        hour, kilojoules, gained = row[0], row[1], float(row[2])
-        return kilojoules / gained if hour > 0 and gained > 0 else None
-    costs = sorted(c for c in map(kj_per_degree, all_rows) if c is not None)
+    def kwh_per_degree(row):
+        hour, heater_kw, gained = row[0], row[1], float(row[2])
+        return heater_kw / gained if hour > 0 and gained > 0 else None  # one hour at heater_kw = heater_kw kWh
+    costs = sorted(c for c in map(kwh_per_degree, all_rows) if c is not None)
     high_limit = costs[len(costs) // 3] if costs else 0
     medium_limit = costs[2 * len(costs) // 3] if costs else 0
     for row in all_rows:
-        cost = kj_per_degree(row)
+        cost = kwh_per_degree(row)
         if cost is None or cost > medium_limit:
             efficiency = "'Low-Efficient'"
         elif cost > high_limit:
@@ -123,7 +124,7 @@ def start_heating_demo():
         else:
             efficiency = "'High-Efficient'"
         append_to_progress_csv(*row[:6], efficiency)
-    _, total_joules, hour_duration = results[-1]
+    _, total_kwh, hour_duration = results[-1]
 
     socketio.emit('progress_update', {'percent': 90, 'progress': 'Training ML models'})
     socketio.sleep(0)
@@ -138,9 +139,9 @@ def start_heating_demo():
     return jsonify({
         'status': 'success', 
         'message': 'Heating demo completed.', 
-        'total_joules': total_joules, 
+        'total_kwh': round(total_kwh, 2),
         'hour_duration': hour_duration, 
-        'optimum_energy': optimum_energy,
+        'recommended_kw': optimum_energy,
         'log_messages': log_messages
     })
 

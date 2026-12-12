@@ -38,10 +38,10 @@ SYSTEM_PROMPT = (
 )
 
 
-def ask_ai(kilojoule, house_size, out_temperature, out_humidity):
+def ask_ai(heater_kw, house_size, out_temperature, out_humidity):
     question = (
         f"Home size: {house_size} m². "
-        f"Heating energy: {kilojoule} kJ over one hour. "
+        f"Heater power: {heater_kw} kW, running for one hour. "
         f"Outdoor temperature: {out_temperature} °C. "
         f"Outdoor humidity: {out_humidity} %. "
         "Indoor temperature change after one hour, in °C?"

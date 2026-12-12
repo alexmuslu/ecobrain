@@ -1,6 +1,6 @@
 # Ecobrain
 
-A smart home heating demo. It asks an OpenAI model how much a home warms up with a given amount of energy, then trains three classifiers on the results to recommend the most efficient heating energy.
+A smart home heating demo. It asks an OpenAI model how much a home warms up with a given amount of energy, then trains three classifiers on the results to recommend the most efficient heater power.
 
 This is the **v1-gpt-oriented** branch: an AI model estimates the temperature change. The [v2-science-oriented](https://github.com/alexmuslu/ecobrain/tree/v2-science-oriented) branch replaces it with a physics formula.
 
@@ -10,18 +10,24 @@ This is the **v1-gpt-oriented** branch: an AI model estimates the temperature ch
 - Outdoor weather for your location: the browser asks for your position, and the simulation runs only once it is shared.
 - One button runs the whole simulation: a new indoor reading, 20 heating runs and model training, in about 10 seconds.
 - Live progress bar with a real percentage, sent from the server while the simulation runs.
-- Result: the recommended heating energy in kJ, plus the model training log.
+- Result: the recommended heater power in kW, the energy used in kWh, plus the model training log.
 - Clear messages when something fails, for example "Progress interrupted. Refresh the page and try again." if the server stops.
 
 ## How the simulation works
 
 1. The browser makes a representative indoor reading (temperature and humidity) and treats it as a real sensor value.
 2. The server fetches the current outdoor temperature and humidity from OpenWeatherMap.
-3. **20 heating runs, in parallel.** Each run starts at 50 kJ and asks the model how many degrees a 50 m² home warms up in one hour with that energy and the outdoor weather. The model replies with one number, decimals allowed, and 0 when the energy is too small. If the room is still below 18 °C, the energy doubles and the question is asked again, for up to 12 hours. The runs are independent, so all 20 run at the same time.
-4. Every hour of every run is saved as a row with its energy, temperature gain, remaining gap and humidity gap. Each hour is then labelled by kJ spent per °C gained, ranked within the demo: the cheapest third is `High-Efficient`, the middle third `Medium-Efficient`, the rest and hours with no warming `Low-Efficient`.
+3. **20 heating runs, in parallel.** Each run starts with a 0.25 kW heater and asks the model how many degrees a 50 m² home warms up in one hour with that heater and the outdoor weather. The model replies with one number, decimals allowed, and 0 when the heater is too weak. If the room is still below 18 °C, the heater power doubles, up to 35 kW, and the question is asked again, for up to 12 hours. The runs are independent, so all 20 run at the same time.
+4. Every hour of every run is saved as a row with its heater power, temperature gain, remaining gap, humidity gap and energy used so far. Each hour is then labelled by kWh spent per °C gained, ranked within the demo: the cheapest third is `High-Efficient`, the middle third `Medium-Efficient`, the rest and hours with no warming `Low-Efficient`.
 5. Small measurement noise (±5 %) is added, then Logistic Regression, Decision Tree and Random Forest are trained on an 80/20 split.
 6. The model with the best average of accuracy, precision, recall, F1 and ROC AUC is retrained on all rows and labels the last 40.
-7. The recommended energy is the average energy of the rows it labels `High-Efficient`.
+7. The recommended heater power is the average power of the rows it labels `High-Efficient`.
+
+## Units
+
+- **kW (power):** the heater setting for each hour, and the recommended heater power. This is what you set on a heater.
+- **kWh (energy):** energy used, as on a power bill. One hour at 1 kW uses 1 kWh.
+- The heater goes up to **35 kW**, about a large combi boiler at full power.
 
 ## Architecture
 
@@ -51,7 +57,7 @@ flowchart LR
 ## Design decisions
 
 - **AI as the sensor:** there is no real heater or thermometer, so the model's answer stands in for a measured temperature change.
-- **Doubling energy:** each run starts small and doubles every hour, so the data covers both too little and too much heating.
+- **Doubling power:** each run starts with a small heater and doubles it every hour, up to 35 kW, so the data covers both too little and too much heating.
 - **20 runs:** the model's answers vary between calls, which gives the classifiers a varied dataset.
 - **Parallel runs:** each run asks the model hour by hour, but the runs do not depend on each other, so they wait for their answers at the same time. A demo takes seconds instead of minutes.
 - **Relative efficiency labels:** the model's answers have no fixed scale, so each demo ranks its own heating hours instead of using fixed limits.
@@ -74,7 +80,7 @@ The v2 branch addresses both.
 ```
 main.py           Flask app: pages, weather lookup, heating runs, progress over Socket.IO
 gptapi.py         Asks the OpenAI model for the temperature change
-ecobrain.py       Trains the three classifiers and picks the recommended energy
+ecobrain.py       Trains the three classifiers and picks the recommended heater power
 static/           main.js, main.css, dataindoor.csv, dataoutdoor.csv
 templates/        index.html
 .env.example      The settings the app needs
