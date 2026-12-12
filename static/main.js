@@ -226,6 +226,46 @@ async function runSimulation() {
     }
 }
 
+function formatMinutes(minutes) {
+    if (minutes < 60) return `${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+// Physics check: the heat-balance estimate next to the recommendation, and how well they agree
+function showPhysics(physics, recommendedKw) {
+    const box = $('physicsBox');
+    const line = $('agreement');
+    const note = $('agreementNote');
+    [box, line, note].forEach((el) => el.classList.add('hidden'));
+    if (!physics) return;
+
+    if (physics.already_warm) {
+        line.textContent = 'The room is already at 18 °C or warmer, so no heating is needed.';
+        line.classList.remove('hidden');
+        return;
+    }
+
+    $('physicsKw').textContent = physics.physics_kw.toFixed(2);
+    box.classList.remove('hidden');
+    note.classList.remove('hidden');
+
+    let text;
+    if (recommendedKw === null) {
+        text = 'There is no recommendation to compare with the physics estimate.';
+    } else {
+        text = physics.agreement_percent === null
+            ? 'The home warms up on its own, so the physics estimate is 0 kW.'
+            : `Agreement with physics: ${physics.agreement_percent}%.`;
+        text += physics.minutes_to_target === null
+            ? ` With ${recommendedKw} kW, the room would not reach 18 °C within a day.`
+            : ` With ${recommendedKw} kW, the room reaches 18 °C in about ${formatMinutes(physics.minutes_to_target)}.`;
+    }
+    line.textContent = text;
+    line.classList.remove('hidden');
+}
+
 function showResult(data) {
     const hasEnergy = data.recommended_kw !== null && data.recommended_kw !== undefined;
     $('resultEnergy').textContent = hasEnergy ? data.recommended_kw : 'No efficient run found';
@@ -235,6 +275,7 @@ function showResult(data) {
     $('progressinfo').textContent = 'Completed – 100%';
     $('resultHours').textContent = data.hour_duration ?? '–';
     $('resultTotal').textContent = data.total_kwh ?? '–';
+    showPhysics(data.physics, hasEnergy ? data.recommended_kw : null);
     $('resultLog').textContent = (data.log_messages || []).join('\n');
     $('dataBoxes').classList.remove('hidden');
     $('dataBoxes').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
