@@ -7,7 +7,7 @@ This is the **v2-science-oriented** branch: a physics formula calculates the tem
 ## Features
 
 - Shows the indoor, target (18 °C) and outdoor temperature, with a scale that marks how far the room is from the target.
-- Outdoor weather for your location: the browser asks for your position once. If you say no, it uses the city in `WEATHER_CITY`.
+- Outdoor weather for your location: the browser asks for your position, and the simulation runs only once it is shared.
 - One button runs the whole simulation: a new indoor reading, 20 heating runs and model training, in a few seconds.
 - Live progress bar with a real percentage, sent from the server while the simulation runs.
 - Result: the recommended heating energy in kJ, plus the model training log.
@@ -71,7 +71,7 @@ flowchart LR
 - **Small, realistic noise:** ±10 % on each measurement and ±5 % on the features, instead of capping values.
 - **Three classifiers, best one wins:** the choice is made by the average of five metrics, not by accuracy alone.
 - **Safe limits:** at most 8 heating hours per run, so a run always ends.
-- **Location with a fallback:** the browser location is used when allowed; otherwise a configured city, so the demo always runs.
+- **Real location only:** the simulation waits for the browser location and stops with a clear message if it is not shared, so the weather always matches where you are.
 
 ## Assumptions
 
@@ -102,13 +102,12 @@ cp .env.example .env    # then add your key
 uv run main.py
 ```
 
-Open http://127.0.0.1:5000 and press **Run heating simulation**.
+Open http://127.0.0.1:5000, press **Run heating simulation** and allow location access.
 
 ## Settings
 
 | Name | What for |
 |---|---|
 | `OPENWEATHERMAP_API_KEY` | Fetches the outdoor weather |
-| `WEATHER_CITY` | City used when the browser location is not shared, for example `Auckland,NZ` |
 
 The home size, target temperature, starting energy and efficiency limits are constants at the top of `main.py`. The building values are at the top of `simulator.py`.

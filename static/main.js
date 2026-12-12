@@ -6,6 +6,13 @@ const $ = (id) => document.getElementById(id);
 const INTERRUPTED_MESSAGE = 'Progress interrupted. Refresh the page and try again.';
 let simulationRunning = false;
 
+const LOCATION_MESSAGES = {
+    'not shared': 'Ecobrain needs your location for the outdoor weather. Allow location access for this page, then run the simulation again.',
+    'blocked in browser settings': 'Location is blocked for this page. Click the icon to the left of the address bar, allow Location, then run the simulation again.',
+    'not available on this device': 'This device could not find its location. Turn on location services in your system settings, then run the simulation again.',
+    'not supported by this browser': 'This browser cannot share your location. Open the page in a recent Chrome, Edge or Firefox.',
+};
+
 function showInterrupted() {
     $('errorBox').textContent = INTERRUPTED_MESSAGE;
     $('errorBox').classList.remove('hidden');
@@ -37,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
     );
 
     try {
-        const place = localStorage.getItem('ecobrainPlace');
+        const place = localStorage.getItem('ecobrainLocation');
         if (place) showPlace(place);
     } catch (e) { /* storage unavailable */ }
 });
@@ -162,12 +169,12 @@ async function runSimulation() {
         // 1. Save a new indoor reading (and fetch outdoor weather) first,
         // 2. show it, 3. only then start the demo so it uses the new data.
         const { coords, reason } = await getLocation();
+        if (!coords) throw new Error(LOCATION_MESSAGES[reason] || LOCATION_MESSAGES['not available on this device']);
         $('progressinfo').textContent = 'Taking a new indoor reading – 0%';
-        const update = await postJson('/update-data', { ...randomIndoorReading(), ...(coords || {}) });
+        const update = await postJson('/update-data', { ...randomIndoorReading(), ...coords });
         if (update.location) {
-            const place = coords ? update.location : `${update.location} (your location was ${reason})`;
-            showPlace(place);
-            try { localStorage.setItem('ecobrainPlace', place); } catch (e) { /* storage unavailable */ }
+            showPlace(update.location);
+            try { localStorage.setItem('ecobrainLocation', update.location); } catch (e) { /* storage unavailable */ }
         }
         const recentResponse = await fetch('/fetch-recent-data');
         if (!recentResponse.ok) throw new Error(INTERRUPTED_MESSAGE);
