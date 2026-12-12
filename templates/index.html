@@ -55,18 +55,18 @@
 
     <section class="run">
         <button id="addDataBtn" class="run-button" type="button">Run heating simulation</button>
-        <p class="run-hint" id="progressinfo">Uses your location for the outdoor weather, takes a new indoor reading, simulates 20 heating runs and finds the most efficient energy level.</p>
+        <p class="run-hint" id="progressinfo">Uses your location for the outdoor weather, takes a new indoor reading, simulates 20 heating runs and finds the most efficient heater power.</p>
         <div class="progress hidden" id="progressBarWrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div class="progress-fill" id="progressBar"></div>
         </div>
     </section>
 
     <section class="result hidden" id="dataBoxes" aria-live="polite">
-        <h2 class="result-title">Recommended heating energy</h2>
-        <p class="result-value"><span id="resultEnergy">–</span><span class="unit" id="resultUnit">kJ</span></p>
+        <h2 class="result-title">Recommended heater power</h2>
+        <p class="result-value"><span id="resultEnergy">–</span><span class="unit" id="resultUnit">kW</span></p>
         <dl class="result-facts">
             <div><dt>Heating time in the last run</dt><dd><span id="resultHours">–</span> h</dd></div>
-            <div><dt>Energy used in the last run</dt><dd><span id="resultTotal">–</span> kJ</dd></div>
+            <div><dt>Energy used in the last run</dt><dd><span id="resultTotal">–</span> kWh</dd></div>
         </dl>
         <details class="result-log">
             <summary>Model training log</summary>

@@ -227,14 +227,14 @@ async function runSimulation() {
 }
 
 function showResult(data) {
-    const hasEnergy = data.optimum_energy !== null && data.optimum_energy !== undefined;
-    $('resultEnergy').textContent = hasEnergy ? data.optimum_energy : 'No efficient run found';
+    const hasEnergy = data.recommended_kw !== null && data.recommended_kw !== undefined;
+    $('resultEnergy').textContent = hasEnergy ? data.recommended_kw : 'No efficient run found';
     $('resultEnergy').classList.toggle('result-empty', !hasEnergy);
     $('resultUnit').classList.toggle('hidden', !hasEnergy);
     $('progressBar').style.width = '100%';
     $('progressinfo').textContent = 'Completed – 100%';
     $('resultHours').textContent = data.hour_duration ?? '–';
-    $('resultTotal').textContent = data.total_joules ?? '–';
+    $('resultTotal').textContent = data.total_kwh ?? '–';
     $('resultLog').textContent = (data.log_messages || []).join('\n');
     $('dataBoxes').classList.remove('hidden');
     $('dataBoxes').scrollIntoView({ behavior: 'smooth', block: 'nearest' });

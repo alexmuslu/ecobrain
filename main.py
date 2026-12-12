@@ -27,17 +27,18 @@ PROGRESSES_CSV_PATH = 'static/progresses.csv'
 
 HOUSE_SIZE_M2 = 50
 TARGET_TEMPERATURE = 18.0
-FIRST_HOUR_KJ = 1000        # energy in the first hour (≈ 0.28 kW heater), doubled each hour
+FIRST_HOUR_KW = 0.25        # heater power in the first hour, doubled every hour
+MAX_HEATER_KW = 35          # most the heater can give (a large combi boiler at full power)
 MAX_HEATING_HOURS = 8
-# Efficiency = kJ spent per °C gained, compared with the home's heat capacity
+# Efficiency = energy spent per °C gained, compared with the home's heat capacity
 # (the cost of 1 °C with zero heat loss). Lower is better.
 HIGH_EFFICIENCY_RATIO = 1.25
 MEDIUM_EFFICIENCY_RATIO = 1.75
 
-def append_to_progress_csv(hour_duration, kilojoules, rising_heat, temperature_lack, humidity_lack, total_kilojoules, efficiency):
+def append_to_progress_csv(hour_duration, heater_kw, rising_heat, temperature_lack, humidity_lack, energy_kwh_total, efficiency):
     with open(PROGRESSES_CSV_PATH, mode='a', newline='') as file:
         writer = csv.writer(file)
-        writer.writerow([hour_duration, kilojoules, rising_heat, temperature_lack, humidity_lack, total_kilojoules, efficiency])
+        writer.writerow([hour_duration, heater_kw, rising_heat, temperature_lack, humidity_lack, energy_kwh_total, efficiency])
 
 def append_to_csv(file_path, data_dict):
     file_exists = Path(file_path).exists()
@@ -53,8 +54,8 @@ def add_noise_to_csv(csv_path):
     data = pd.read_csv(csv_path, skipinitialspace=True)
     data.columns = data.columns.str.strip()
     rng = np.random.default_rng()
-    for column in ['kilojoules', 'rising_heat', 'temperature_lack', 'humidity_lack', 'kilojoules_total']:
-        data[column] = (data[column] * rng.normal(1.0, 0.05, len(data))).round(2)
+    for column in ['heater_kw', 'rising_heat', 'temperature_lack', 'humidity_lack', 'energy_kwh_total']:
+        data[column] = (data[column] * rng.normal(1.0, 0.05, len(data))).round(3)
     data.to_csv(csv_path, index=False)
     return True
 
@@ -67,7 +68,7 @@ def start_heating_demo():
         return jsonify({'status': 'error', 'message': 'Missing recent weather information.'})
 
     with open(PROGRESSES_CSV_PATH, mode='w', newline='') as file:
-        file.write("duration, kilojoules, rising_heat, temperature_lack, humidity_lack, kilojoules_total, efficiency\n")
+        file.write("duration, heater_kw, rising_heat, temperature_lack, humidity_lack, energy_kwh_total, efficiency\n")
 
     total_runs = 20
     for i in range(total_runs):
@@ -84,21 +85,21 @@ def start_heating_demo():
         humidity_lack = 70 - int(most_recent_indoor_info['humidity'])
         append_to_progress_csv(0, 0, 0, format(temperature_lack, '.2f'), humidity_lack, 0, "'Low-Efficient'")
 
-        x = FIRST_HOUR_KJ
-        total_joules = 0
+        x = FIRST_HOUR_KW  # heater power in kW; one hour at x kW uses x kWh
+        total_kwh = 0
         hour_duration = 1
         efficiency = None
         while temperature_lack > 0 and hour_duration <= MAX_HEATING_HOURS:
             temperature_difference = simulate_heating(x, HOUSE_SIZE_M2, indoor_temp, outdoor_temp, indoor_humidity)
             indoor_temp += temperature_difference
             temperature_lack -= temperature_difference
-            total_joules += x
+            total_kwh += x
 
             # kJ spent per °C gained, relative to the zero-loss ideal (= heat capacity)
             if temperature_difference <= 0:
                 efficiency = "'Low-Efficient'"
             else:
-                ratio = (x / temperature_difference) / capacity
+                ratio = (x * 3600 / temperature_difference) / capacity  # kJ per °C vs. kJ per °C with no heat loss
                 if ratio <= HIGH_EFFICIENCY_RATIO:
                     efficiency = "'High-Efficient'"
                 elif ratio <= MEDIUM_EFFICIENCY_RATIO:
@@ -106,12 +107,12 @@ def start_heating_demo():
                 else:
                     efficiency = "'Low-Efficient'"
 
-            append_to_progress_csv(hour_duration, x, format(temperature_difference, '.2f'), format(temperature_lack, '.2f'), humidity_lack, total_joules, efficiency)
+            append_to_progress_csv(hour_duration, x, format(temperature_difference, '.2f'), format(temperature_lack, '.2f'), humidity_lack, total_kwh, efficiency)
 
             if temperature_lack <= 0:
                 break
 
-            x *= 2
+            x = min(x * 2, MAX_HEATER_KW)  # double the power, up to the heater's maximum
             hour_duration += 1
 
     socketio.emit('progress_update', {'percent': 90, 'progress': 'Training ML models'})
@@ -127,9 +128,9 @@ def start_heating_demo():
     return jsonify({
         'status': 'success', 
         'message': 'Heating demo completed.', 
-        'total_joules': total_joules, 
+        'total_kwh': round(total_kwh, 2),
         'hour_duration': hour_duration, 
-        'optimum_energy': optimum_energy,
+        'recommended_kw': optimum_energy,
         'log_messages': log_messages
     })
 

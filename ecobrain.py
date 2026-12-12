@@ -25,7 +25,7 @@ def calculate_optimum_energy(debug_mode=True):
     log("Stripped columns")
 
     # Eğitim ve test setini 80/20 oranında ayır
-    X = df[['kilojoules', 'rising_heat', 'kilojoules_total', 'temperature_lack', 'humidity_lack']]
+    X = df[['heater_kw', 'rising_heat', 'energy_kwh_total', 'temperature_lack', 'humidity_lack']]
     y = df['efficiency']
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
     log("Split data into training and test sets")
@@ -88,7 +88,7 @@ def calculate_optimum_energy(debug_mode=True):
 
     # Son 20-40 kaydı yeni veri olarak al
     num_records = 40  # You can change this to 40 if needed
-    new_data = df.iloc[-num_records:][['kilojoules', 'rising_heat', 'kilojoules_total', 'temperature_lack', 'humidity_lack']]
+    new_data = df.iloc[-num_records:][['heater_kw', 'rising_heat', 'energy_kwh_total', 'temperature_lack', 'humidity_lack']]
 
     # Yeni veriler üzerinde tahmin yap
     new_predictions = predict_efficiency(new_data)
@@ -113,10 +113,10 @@ def calculate_optimum_energy(debug_mode=True):
     # Debug: print high-efficient predictions
     log("\nHigh-efficient predictions:\n" + high_efficient_predictions.to_string())
 
-    # Calculate the average of the kilojoules_total for the most recent high-efficient observations
+    # Recommended heater power: the average heater power (kW) of the most recent high-efficient hours
     if not high_efficient_predictions.empty:
-        optimum_energy = high_efficient_predictions['kilojoules'].mean()
-        log(f"Optimum Energy: {optimum_energy}")
+        optimum_energy = high_efficient_predictions['heater_kw'].mean()
+        log(f"Recommended heater power: {optimum_energy:.2f} kW")
     else:
         optimum_energy = None
         log("No high-efficient observations to calculate Optimum Energy.")
