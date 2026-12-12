@@ -14,6 +14,9 @@ from ecobrain import calculate_optimum_energy  # Import the function
 
 load_dotenv()
 
+# v2 ships the physics simulator; v1 asks GPT
+APP_VERSION = 'v2' if Path(__file__).with_name('simulator.py').exists() else 'v1'
+
 app = Flask(__name__)
 socketio = SocketIO(app)
 
@@ -189,6 +192,7 @@ def home():
         most_recent_outdoor_info['humidity'] = int(most_recent_outdoor_info['humidity'])
 
     return render_template('index.html',
+                           app_version=APP_VERSION,
                            most_recent_indoor_info=most_recent_indoor_info or {'error': "Failed to fetch indoor weather information."},
                            most_recent_outdoor_info=most_recent_outdoor_info or {'error': "Failed to fetch outdoor weather information."})
 
