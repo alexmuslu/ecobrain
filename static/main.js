@@ -227,43 +227,44 @@ async function runSimulation() {
 }
 
 function formatMinutes(minutes) {
-    if (minutes < 60) return `${minutes} min`;
+    if (minutes < 60) return `${minutes}m`;
     const hours = Math.floor(minutes / 60);
     const rest = minutes % 60;
-    return rest ? `${hours} h ${rest} min` : `${hours} h`;
+    return rest ? `${hours}h${rest}m` : `${hours}h`;
 }
 
-// Physics check: the heat-balance estimate next to the recommendation, and how well they agree
+// Physics check: time to 18 °C under the kW unit, the physics estimate and an accuracy ring
 function showPhysics(physics, recommendedKw) {
     const box = $('physicsBox');
     const line = $('agreement');
     const note = $('agreementNote');
-    [box, line, note].forEach((el) => el.classList.add('hidden'));
+    const accuracy = $('accuracyBox');
+    const time = $('resultTime');
+    [box, line, note, accuracy, time].forEach((el) => el.classList.add('hidden'));
     if (!physics) return;
 
-    if (physics.already_warm) {
-        line.textContent = 'The room is already at 18 °C or warmer, so no heating is needed.';
-        line.classList.remove('hidden');
-        return;
-    }
+    const say = (text) => { line.textContent = text; line.classList.remove('hidden'); };
+    if (physics.already_warm) return say('The room is already at 18 °C or warmer, so no heating is needed.');
 
     $('physicsKw').textContent = physics.physics_kw.toFixed(2);
     box.classList.remove('hidden');
     note.classList.remove('hidden');
+    if (recommendedKw === null) return say('There is no recommendation to compare with the physics estimate.');
 
-    let text;
-    if (recommendedKw === null) {
-        text = 'There is no recommendation to compare with the physics estimate.';
-    } else {
-        text = physics.agreement_percent === null
-            ? 'The home warms up on its own, so the physics estimate is 0 kW.'
-            : `Agreement with physics: ${physics.agreement_percent}%.`;
-        text += physics.minutes_to_target === null
-            ? ` With ${recommendedKw} kW, the room would not reach 18 °C within a day.`
-            : ` With ${recommendedKw} kW, the room reaches 18 °C in about ${formatMinutes(physics.minutes_to_target)}.`;
-    }
-    line.textContent = text;
-    line.classList.remove('hidden');
+    time.textContent = physics.minutes_to_target === null
+        ? 'not enough to reach 18°C'
+        : `${formatMinutes(physics.minutes_to_target)} to 18°C`;
+    time.classList.remove('hidden');
+
+    if (physics.agreement_percent === null) return say('The home warms up on its own, so the physics estimate is 0 kW.');
+
+    const ring = $('accuracyRing');
+    $('accuracyValue').textContent = `${physics.agreement_percent}%`;
+    ring.setAttribute('aria-label', `Accuracy ${physics.agreement_percent} percent`);
+    accuracy.classList.remove('hidden');
+    ring.style.setProperty('--p', 0);
+    // fill the ring once it is on screen
+    requestAnimationFrame(() => requestAnimationFrame(() => ring.style.setProperty('--p', physics.agreement_percent)));
 }
 
 function showResult(data) {
