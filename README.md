@@ -13,7 +13,7 @@ This is the **v3-regression** branch. The other branches:
 - Outdoor weather for your location: the browser asks for your position, and the simulation runs only once it is shared.
 - One button runs the whole simulation: a new indoor reading, 20 heating runs and model training, in a few seconds.
 - Live progress bar with a real percentage, sent from the server while the simulation runs.
-- Result: the recommended heater power in kW, how long it takes to reach 18 °C, its efficiency label, and an accuracy ring that compares it with a physics estimate.
+- Result: the recommended heater power in kW, how long it takes to reach 18 °C, its efficiency label, and an accuracy ring that compares it with a scientific estimate.
 - No AI API key or cost: only a free weather key is needed.
 
 ## How it works
@@ -42,7 +42,7 @@ This is the **v3-regression** branch. The other branches:
 
 ## Physics check
 
-Next to the recommendation, the page shows a physics estimate: the heater power that warms this home to 18 °C in one hour, calculated directly from the heat-balance model in `physics_check.py`.
+Next to the recommendation, the page shows a scientific estimate: the heater power that warms this home to 18 °C in one hour, calculated directly from the heat-balance model in `physics_check.py`.
 
 - **Accuracy** is `100 % − |recommended − physics| ÷ physics`. The ring is green from 80 %, amber between 50 % and 80 %, and red at 50 % or below.
 - The time under the kW value shows how long the recommended power takes to reach 18 °C, simulated minute by minute.
@@ -107,7 +107,7 @@ main.py           Flask app: pages, weather lookup, heating runs, progress over 
 simulator.py      Heat-balance model used to simulate the heating runs
 recommender.py    Regression model and the recommended heater power
 ecobrain.py       Efficiency classifiers that label the recommendation
-physics_check.py  Physics estimate and accuracy shown next to the recommendation
+physics_check.py  Scientific estimate and accuracy shown next to the recommendation
 static/           main.js, main.css
 templates/        index.html
 .env.example      The settings the app needs
