@@ -8,7 +8,7 @@ from pathlib import Path
 from sklearn.preprocessing import MinMaxScaler
 import pandas as pd
 import numpy as np
-from gptapi import ask_ai
+from simulator import simulate_heating, heat_capacity
 from flask_socketio import SocketIO
 from ecobrain import calculate_optimum_energy  # Import the function
 
@@ -21,6 +21,15 @@ OPENWEATHERMAP_API_KEY = os.getenv('OPENWEATHERMAP_API_KEY')
 INDOOR_CSV_PATH = 'static/dataindoor.csv'
 OUTDOOR_CSV_PATH = 'static/dataoutdoor.csv'
 PROGRESSES_CSV_PATH = 'static/progresses.csv'
+
+HOUSE_SIZE_M2 = 50
+TARGET_TEMPERATURE = 18.0
+FIRST_HOUR_KJ = 1000        # energy in the first hour (≈ 0.28 kW heater), doubled each hour
+MAX_HEATING_HOURS = 8
+# Efficiency = kJ spent per °C gained, compared with the home's heat capacity
+# (the cost of 1 °C with zero heat loss). Lower is better.
+HIGH_EFFICIENCY_RATIO = 1.25
+MEDIUM_EFFICIENCY_RATIO = 1.75
 
 def append_to_progress_csv(hour_duration, kilojoules, rising_heat, temperature_lack, humidity_lack, total_kilojoules, efficiency):
     with open(PROGRESSES_CSV_PATH, mode='a', newline='') as file:
@@ -37,28 +46,13 @@ def append_to_csv(file_path, data_dict):
         writer.writerow(data_dict)
 
 def add_noise_to_csv(csv_path):
-    # Veri setini oku
+    """Add small (±5 %) measurement noise to the numeric feature columns."""
     data = pd.read_csv(csv_path, skipinitialspace=True)
-
-    # "efficiency" sütununu ayır
-    efficiency_column = data['efficiency']
-    X = data.drop('efficiency', axis=1)
-
-    # Her bir sütun için rastgele seçilen %20'lik bir kısma 1 ile 6 arasında rastgele sayılar ekle
-    for column in X.columns:
-        noise_indices = np.random.choice(X.index, size=int(0.6 * len(X)), replace=False)
-        noise_values = np.random.randint(1, 6, size=len(noise_indices))
-        X.loc[noise_indices, column] += noise_values
-
-    # Elde edilen veri setinde 5'ten büyük değerleri 5 ile değiştir
-    X = X.map(lambda x: min(x, 5))
-
-    # "efficiency" sütununu normalleştirilmiş veri setine geri ekle
-    noisy_data = pd.concat([X, efficiency_column], axis=1)
-
-    # Gürültülü veri setini CSV dosyasına kaydet
-    noisy_data.to_csv(csv_path, index=False)
-
+    data.columns = data.columns.str.strip()
+    rng = np.random.default_rng()
+    for column in ['kilojoules', 'rising_heat', 'temperature_lack', 'humidity_lack', 'kilojoules_total']:
+        data[column] = (data[column] * rng.normal(1.0, 0.05, len(data))).round(2)
+    data.to_csv(csv_path, index=False)
     return True
 
 @app.route('/start-heating-demo', methods=['POST'])
@@ -78,43 +72,44 @@ def start_heating_demo():
         socketio.emit('progress_update', {'percent': percent, 'progress': f'Simulating heating run {i + 1}/{total_runs}'})
         socketio.sleep(0)
 
-        temperature_lack = 18.00 - float(most_recent_indoor_info['temperature'])
+        indoor_temp = float(most_recent_indoor_info['temperature'])
+        indoor_humidity = float(most_recent_indoor_info['humidity'])
+        outdoor_temp = float(most_recent_outdoor_info['temperature'])
+        capacity = heat_capacity(HOUSE_SIZE_M2, indoor_temp, indoor_humidity)
+
+        temperature_lack = TARGET_TEMPERATURE - indoor_temp
         humidity_lack = 70 - int(most_recent_indoor_info['humidity'])
         append_to_progress_csv(0, 0, 0, format(temperature_lack, '.2f'), humidity_lack, 0, "'Low-Efficient'")
 
-        x = 50
+        x = FIRST_HOUR_KJ
         total_joules = 0
         hour_duration = 1
         efficiency = None
-        while temperature_lack > 0:
-            ai_response = ask_ai(str(x), '50', most_recent_outdoor_info['temperature'], most_recent_outdoor_info['humidity'])
-            try:
-                temperature_difference = float(ai_response)
-                temperature_lack -= temperature_difference
-                total_joules += x
+        while temperature_lack > 0 and hour_duration <= MAX_HEATING_HOURS:
+            temperature_difference = simulate_heating(x, HOUSE_SIZE_M2, indoor_temp, outdoor_temp, indoor_humidity)
+            indoor_temp += temperature_difference
+            temperature_lack -= temperature_difference
+            total_joules += x
 
-                if temperature_difference != 0:
-                    ratio = x / temperature_difference
-                else:
-                    ratio = x
-
-                if ratio <= 50:
-                    efficiency =  "'Low-Efficient'"
-                elif ratio <= 100:
-                    efficiency =  "'Medium-Efficient'"
-                else:
+            # kJ spent per °C gained, relative to the zero-loss ideal (= heat capacity)
+            if temperature_difference <= 0:
+                efficiency = "'Low-Efficient'"
+            else:
+                ratio = (x / temperature_difference) / capacity
+                if ratio <= HIGH_EFFICIENCY_RATIO:
                     efficiency = "'High-Efficient'"
+                elif ratio <= MEDIUM_EFFICIENCY_RATIO:
+                    efficiency = "'Medium-Efficient'"
+                else:
+                    efficiency = "'Low-Efficient'"
 
-                append_to_progress_csv(hour_duration, x, format(temperature_difference, '.2f'), format(temperature_lack, '.2f'), humidity_lack, total_joules, efficiency)
+            append_to_progress_csv(hour_duration, x, format(temperature_difference, '.2f'), format(temperature_lack, '.2f'), humidity_lack, total_joules, efficiency)
 
-                if temperature_lack <= 0:
-                    break
-
-                x *= 2
-                hour_duration += 1
-            except ValueError:
-                print(f"Invalid response from AI: {ai_response}")
+            if temperature_lack <= 0:
                 break
+
+            x *= 2
+            hour_duration += 1
 
     socketio.emit('progress_update', {'percent': 90, 'progress': 'Training ML models'})
     socketio.sleep(0)
