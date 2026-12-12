@@ -1,0 +1,197 @@
+const TARGET_TEMP = 18;
+const SCALE_MIN = -10;
+const SCALE_MAX = 30;
+
+const $ = (id) => document.getElementById(id);
+const INTERRUPTED_MESSAGE = 'Progress interrupted. Refresh the page and try again.';
+let simulationRunning = false;
+
+function showInterrupted() {
+    $('errorBox').textContent = INTERRUPTED_MESSAGE;
+    $('errorBox').classList.remove('hidden');
+    $('progressinfo').textContent = 'Progress interrupted.';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    $('addDataBtn').addEventListener('click', runSimulation);
+
+    // Live progress over Socket.IO (skipped if the library failed to load)
+    if (typeof io !== 'undefined') {
+        const socket = io();
+        socket.on('progress_update', (data) => {
+            const percent = Math.min(100, Math.max(0, data.percent ?? 0));
+            $('progressinfo').textContent = `${data.progress} – ${percent}%`;
+            $('progressBarWrap').classList.remove('hidden');
+            $('progressBarWrap').setAttribute('aria-valuenow', percent);
+            $('progressBar').style.width = `${percent}%`;
+        });
+        // Server stopped while a simulation was running
+        socket.on('disconnect', () => {
+            if (simulationRunning) showInterrupted();
+        });
+    }
+
+    updateScale(
+        parseFloat($('indoorTemperature').dataset.temp),
+        parseFloat($('outdoorTemperature').dataset.temp)
+    );
+
+    try {
+        const place = localStorage.getItem('ecobrainPlace');
+        if (place) showPlace(place);
+    } catch (e) { /* storage unavailable */ }
+});
+
+function showPlace(place) {
+    $('tagline').textContent = `Heating planner for a 50 m² home in ${place}`;
+}
+
+// Ask the browser for the user's position; resolves null if denied or unavailable.
+function getLocation() {
+    return new Promise((resolve) => {
+        if (!('geolocation' in navigator)) return resolve(null);
+        navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+            () => resolve(null),
+            { timeout: 10000, maximumAge: 10 * 60 * 1000 }
+        );
+    });
+}
+
+function toPercent(temp) {
+    const clamped = Math.min(SCALE_MAX, Math.max(SCALE_MIN, temp));
+    return ((clamped - SCALE_MIN) / (SCALE_MAX - SCALE_MIN)) * 100;
+}
+
+function updateScale(indoor, outdoor) {
+    $('markerTarget').style.left = `${toPercent(TARGET_TEMP)}%`;
+
+    if (!Number.isNaN(outdoor)) {
+        $('markerOutdoor').style.left = `${toPercent(outdoor)}%`;
+    } else {
+        $('markerOutdoor').classList.add('hidden');
+    }
+
+    if (Number.isNaN(indoor)) {
+        $('markerIndoor').classList.add('hidden');
+        $('gapNote').textContent = 'No indoor reading yet. Run a simulation to take one.';
+        return;
+    }
+
+    $('markerIndoor').classList.remove('hidden');
+    $('markerIndoor').style.left = `${toPercent(indoor)}%`;
+
+    const gap = TARGET_TEMP - indoor;
+    const gapEl = $('scaleGap');
+    if (gap > 0) {
+        gapEl.style.left = `${toPercent(indoor)}%`;
+        gapEl.style.width = `${toPercent(TARGET_TEMP) - toPercent(indoor)}%`;
+        $('gapNote').textContent = `The room needs ${gap.toFixed(1)} °C more to reach the target.`;
+    } else {
+        gapEl.style.width = '0';
+        $('gapNote').textContent = 'The room is already at or above the target. No heating needed.';
+    }
+}
+
+function showReadings(indoor, outdoor) {
+    if (indoor && !indoor.error) {
+        const t = parseFloat(indoor.temperature);
+        $('indoorTemperature').textContent = t.toFixed(1);
+        $('indoorHumidity').textContent = indoor.humidity;
+        $('indoorDate').textContent = indoor.date;
+        $('indoorTemperature').dataset.temp = t;
+    }
+    if (outdoor && !outdoor.error) {
+        const t = parseFloat(outdoor.temperature);
+        $('outdoorTemperature').textContent = t.toFixed(1);
+        $('outdoorHumidity').textContent = outdoor.humidity;
+        $('outdoorTemperature').dataset.temp = t;
+    }
+    updateScale(
+        parseFloat($('indoorTemperature').dataset.temp),
+        parseFloat($('outdoorTemperature').dataset.temp)
+    );
+}
+
+function randomIndoorReading() {
+    return {
+        temperature: (Math.floor(Math.random() * 1100) + 500) / 100, // 5.00 – 15.99 °C
+        humidity: Math.floor(Math.random() * 31) + 40,               // 40 – 70 %
+        date: new Date().toLocaleString('en-GB', { hour12: false }).replace(/\/|, /g, '-'),
+    };
+}
+
+async function postJson(url, body) {
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!response.ok) {
+        let message = `${url} failed with status ${response.status}. Check the server terminal for details.`;
+        try { message = (await response.json()).message || message; } catch (e) { /* not JSON */ }
+        throw new Error(message);
+    }
+    return response.json();
+}
+
+async function runSimulation() {
+    const button = $('addDataBtn');
+    simulationRunning = true;
+    button.disabled = true;
+    button.textContent = 'Running simulation…';
+    $('errorBox').classList.add('hidden');
+    $('progressBar').style.width = '0%';
+    $('progressBarWrap').classList.remove('hidden');
+    $('progressinfo').textContent = 'Finding your location – 0%';
+
+    try {
+        // 1. Save a new indoor reading (and fetch outdoor weather) first,
+        // 2. show it, 3. only then start the demo so it uses the new data.
+        const coords = await getLocation();
+        $('progressinfo').textContent = 'Taking a new indoor reading – 0%';
+        const update = await postJson('/update-data', { ...randomIndoorReading(), ...(coords || {}) });
+        if (update.location) {
+            const place = coords ? update.location : `${update.location} (location not shared)`;
+            showPlace(place);
+            try { localStorage.setItem('ecobrainPlace', place); } catch (e) { /* storage unavailable */ }
+        }
+        const recentResponse = await fetch('/fetch-recent-data');
+        if (!recentResponse.ok) throw new Error(INTERRUPTED_MESSAGE);
+        const recent = await recentResponse.json();
+        showReadings(recent.indoor_info, recent.outdoor_info);
+
+        const data = await postJson('/start-heating-demo');
+        if (data.status !== 'success') {
+            throw new Error(data.message || 'The simulation did not finish.');
+        }
+        showResult(data);
+    } catch (error) {
+        // TypeError = server unreachable ("Failed to fetch"), SyntaxError = HTML instead of JSON
+        if (error instanceof TypeError || error instanceof SyntaxError) {
+            showInterrupted();
+        } else {
+            $('errorBox').textContent = error.message;
+            $('errorBox').classList.remove('hidden');
+            $('progressinfo').textContent = 'Simulation stopped.';
+        }
+    } finally {
+        simulationRunning = false;
+        button.disabled = false;
+        button.textContent = 'Run heating simulation';
+    }
+}
+
+function showResult(data) {
+    const hasEnergy = data.optimum_energy !== null && data.optimum_energy !== undefined;
+    $('resultEnergy').textContent = hasEnergy ? data.optimum_energy : 'No efficient run found';
+    $('resultEnergy').classList.toggle('result-empty', !hasEnergy);
+    $('resultUnit').classList.toggle('hidden', !hasEnergy);
+    $('progressBar').style.width = '100%';
+    $('progressinfo').textContent = 'Completed – 100%';
+    $('resultHours').textContent = data.hour_duration ?? '–';
+    $('resultTotal').textContent = data.total_joules ?? '–';
+    $('resultLog').textContent = (data.log_messages || []).join('\n');
+    $('dataBoxes').classList.remove('hidden');
+    $('dataBoxes').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ecobrain – heating planner</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='main.css') }}">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="{{ url_for('static', filename='main.js') }}" defer></script>
+</head>
+<body>
+<main class="page">
+
+    <header class="masthead">
+        <h1 class="brand">Ecobrain</h1>
+        <p class="tagline" id="tagline">Heating planner for a 50&nbsp;m² home</p>
+    </header>
+
+    <section class="readings" aria-label="Current temperatures">
+        <div class="reading reading--indoor">
+            <h2 class="reading-label">Indoor</h2>
+            <p class="reading-value"><span id="indoorTemperature" data-temp="{{ most_recent_indoor_info.temperature if not most_recent_indoor_info.error else '' }}">{{ '%.1f' % most_recent_indoor_info.temperature if not most_recent_indoor_info.error else '–' }}</span><span class="unit">°C</span></p>
+            <p class="reading-meta">Humidity <span id="indoorHumidity">{{ most_recent_indoor_info.humidity if not most_recent_indoor_info.error else '–' }}</span>%</p>
+        </div>
+
+        <div class="reading reading--target">
+            <h2 class="reading-label">Target</h2>
+            <p class="reading-value">18.0<span class="unit">°C</span></p>
+            <p class="reading-meta">Humidity 70%</p>
+        </div>
+
+        <div class="reading reading--outdoor">
+            <h2 class="reading-label">Outdoor</h2>
+            <p class="reading-value"><span id="outdoorTemperature" data-temp="{{ most_recent_outdoor_info.temperature if not most_recent_outdoor_info.error else '' }}">{{ '%.1f' % most_recent_outdoor_info.temperature if not most_recent_outdoor_info.error else '–' }}</span><span class="unit">°C</span></p>
+            <p class="reading-meta">Humidity <span id="outdoorHumidity">{{ most_recent_outdoor_info.humidity if not most_recent_outdoor_info.error else '–' }}</span>%</p>
+        </div>
+    </section>
+
+    <section class="scale" aria-label="Temperature scale from minus 10 to 30 degrees">
+        <div class="scale-track">
+            <div class="scale-gap" id="scaleGap"></div>
+            <span class="marker marker--outdoor" id="markerOutdoor" title="Outdoor"></span>
+            <span class="marker marker--indoor" id="markerIndoor" title="Indoor"></span>
+            <span class="marker marker--target" id="markerTarget" title="Target"></span>
+        </div>
+        <div class="scale-ticks" aria-hidden="true">
+            <span>-10°</span><span>0°</span><span>10°</span><span>20°</span><span>30°</span>
+        </div>
+        <p class="scale-note" id="gapNote"></p>
+        <p class="reading-date">Last reading <span id="indoorDate">{{ most_recent_indoor_info.date if not most_recent_indoor_info.error else 'not available' }}</span></p>
+    </section>
+
+    <section class="run">
+        <button id="addDataBtn" class="run-button" type="button">Run heating simulation</button>
+        <p class="run-hint" id="progressinfo">Uses your location for the outdoor weather, takes a new indoor reading, simulates 21 heating runs and finds the most efficient energy level.</p>
+        <div class="progress hidden" id="progressBarWrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress-fill" id="progressBar"></div>
+        </div>
+    </section>
+
+    <section class="result hidden" id="dataBoxes" aria-live="polite">
+        <h2 class="result-title">Recommended heating energy</h2>
+        <p class="result-value"><span id="resultEnergy">–</span><span class="unit" id="resultUnit">kJ</span></p>
+        <dl class="result-facts">
+            <div><dt>Heating time in the last run</dt><dd><span id="resultHours">–</span> h</dd></div>
+            <div><dt>Energy used in the last run</dt><dd><span id="resultTotal">–</span> kJ</dd></div>
+        </dl>
+        <details class="result-log">
+            <summary>Model training log</summary>
+            <pre id="resultLog"></pre>
+        </details>
+    </section>
+
+    <p class="error hidden" id="errorBox" role="alert"></p>
+
+</main>
+</body>
+</html>
